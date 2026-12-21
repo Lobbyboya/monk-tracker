@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=Monk Tracker
+GenericName=Monk Mode — Habit tracker
+GenericName[pt_BR]=Monk Mode — Acompanhamento de hábitos
+Comment=Monk Mode — organize hábitos, tarefas, eventos, metas e gastos
+Exec=monk-tracker
+Icon=monk-tracker
+Terminal=false
+Categories=Office;Calendar;
+Keywords=Monk Mode;monk;ritmo;habit;hábitos;metas;diário;agenda;planner;rotina;
+StartupWMClass=monk-tracker

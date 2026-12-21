@@ -126,5 +126,5 @@ try {
   watchDate();
 } catch(err) {
   console.error(err.message,err.stack);
-  main.innerHTML=`<section class="card prefs"><h1>Não foi possível abrir o Ritmo</h1><p>${esc(err.message)}</p></section>`;
+  main.innerHTML=`<section class="card prefs"><h1>Não foi possível abrir o Monk Tracker</h1><p>${esc(err.message)}</p></section>`;
 }

@@ -59,7 +59,7 @@ impl Store {
             .mode(0o600)
             .open(path.join("app.lock"))?;
         lock.try_lock()
-            .map_err(|_| invalid("O Ritmo já está aberto."))?;
+            .map_err(|_| invalid("O Monk Tracker já está aberto."))?;
         Ok(Self { path, _lock: lock })
     }
 

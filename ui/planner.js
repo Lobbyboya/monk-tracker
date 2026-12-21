@@ -38,8 +38,216 @@
     const day = today();
     return {
       tasks: db.tasks.filter(t => !t.done && t.date <= day).length,
-      events: db.events.filter(e => e.date === day).length
+      events: eventsOn(day).length
     };
+  }
+
+  // Google Agenda, somente leitura. Os eventos ficam em db.google e nunca entram em db.events.
+  const stale = 15 * 60 * 1000;
+  const link = { checked: false, configured: false, connected: false, account: '', busy: '', error: '' };
+  // Semanas fora do período guardado, só em memória. null indica uma consulta em andamento.
+  const weeks = new Map();
+  let epoch = 0;
+  let lastTry = 0;
+
+  const personal = () => state.active === 'personal';
+  const weekStart = day => shift(day, -localDate(day).getDay());
+  const cached = (from, to) => db.google && db.google.from <= from && to <= db.google.to;
+
+  function googleOn(day) {
+    if (!personal() || !db.google) return [];
+    const list = cached(day, shift(day, 1)) ? db.google.events : weeks.get(weekStart(day)) || [];
+    return list.filter(e => e.date === day);
+  }
+
+  function eventsOn(day) {
+    const own = db.events.filter(e => e.date === day);
+    const key = e => [e.start, e.end, e.title.trim().toLowerCase()].join('|');
+    const known = new Set(own.map(key));
+    // Um compromisso copiado à mão para o app aparece uma vez, na versão editável.
+    const remote = googleOn(day).filter(e => !known.has(key(e))).map(e => ({ ...e, google: true, color: 'google' }));
+    return [...own, ...remote].sort((a, b) => !!b.allDay - !!a.allDay || a.start.localeCompare(b.start));
+  }
+
+  function refreshView() {
+    if (route !== 'home' && route !== 'agenda') return;
+    const focused = main.contains(document.activeElement) && document.activeElement.dataset.planAction;
+    render();
+    if (focused) main.querySelector(`[data-plan-action="${focused}"]`)?.focus({ preventScroll: true });
+  }
+
+  // Grava como save(), mas sem criar um passo em Desfazer. O histórico recebe a mesma
+  // cópia, para que Desfazer não traga de volta eventos antigos ou de uma conta desconectada.
+  function storeGoogle(value) {
+    const apply = profile => {
+      if (value) profile.google = value;
+      else delete profile.google;
+    };
+    apply(state.personal);
+    if (!commit()) return;
+    previous = JSON.stringify(state);
+    for (const stack of [undoStack, redoStack]) {
+      stack.forEach((raw, i) => {
+        const old = JSON.parse(raw);
+        apply(old.personal);
+        stack[i] = JSON.stringify(old);
+      });
+    }
+  }
+
+  async function readStatus() {
+    const reply = await native('google', { action: 'status' });
+    link.configured = reply.configured;
+    link.connected = reply.connected;
+    link.account = reply.account || '';
+  }
+
+  // Executa uma operação por vez. Uma resposta de antes de cancelar ou desconectar é ignorada.
+  async function run(busy, task) {
+    if (!personal() || link.busy) return;
+    const turn = epoch;
+    const current = () => turn === epoch && personal();
+    link.busy = busy;
+    link.error = '';
+    refreshView();
+    try {
+      await task(current);
+    } catch (err) {
+      if (current()) {
+        link.error = err.message || String(err);
+        // A autorização pode ter sido revogada: confere se a conexão ainda existe.
+        if (busy !== 'check') await readStatus().catch(() => {});
+      }
+    } finally {
+      link.checked = true;
+      link.busy = '';
+      refreshView();
+    }
+  }
+
+  const check = () => run('check', readStatus);
+
+  const sync = () => run('sync', async current => {
+    lastTry = Date.now();
+    const from = shift(today(), -31), to = shift(today(), 93);
+    const reply = await native('google', { action: 'events', from, to });
+    if (!current()) return;
+    weeks.clear();
+    link.account = reply.account;
+    storeGoogle({ account: reply.account, from, to, syncedAt: new Date().toISOString(), events: reply.events });
+  });
+
+  async function loadWeek(day) {
+    const from = weekStart(day), to = shift(from, 7), turn = epoch;
+    if (!db.google || cached(from, to) || weeks.has(from) || from < '1970-01-01' || to > '2200-01-01') return;
+    weeks.set(from, null);
+    let events = [];
+    try {
+      events = (await native('google', { action: 'events', from, to })).events;
+    } catch (err) {
+      if (turn === epoch) link.error = err.message || String(err);
+    }
+    if (turn !== epoch || !personal()) return;
+    weeks.set(from, events);
+    refreshView();
+  }
+
+  // Chamada a cada desenho da agenda. Na página inicial, só age se já houve uma conexão.
+  function watchGoogle(day, compact) {
+    if (!personal() || link.busy || (compact && !db.google)) return;
+    if (!link.checked) return check();
+    if (!link.connected) return;
+    const age = db.google ? Math.abs(Date.now() - Date.parse(db.google.syncedAt)) : Infinity;
+    if (age > stale && Date.now() - lastTry > stale) sync();
+    else loadWeek(day);
+  }
+
+  function setupGoogle() {
+    modal('Conectar Google Agenda', `
+      <p>O acesso usa um cliente OAuth criado por você. É preciso fazer isso uma vez.</p>
+      <ol class="pl-steps">
+        <li>No Google Cloud, crie um projeto e ative a <b>Google Calendar API</b>.</li>
+        <li>Em <b>Google Auth Platform</b>, configure o app como <b>Externo</b> e inclua ${link.account ? '<b>' + esc(link.account) + '</b>' : 'seu e-mail'} em <b>Público-alvo › Usuários de teste</b>.</li>
+        <li>Em <b>Clientes</b>, crie um cliente do tipo <b>App para computador</b> e baixe o JSON.</li>
+        <li>Selecione aqui o arquivo baixado.</li>
+      </ol>
+      <button type="button" class="secondary" data-plan-action="google-console">Abrir Google Cloud ${icon('arrow-up-right', 14)}</button>`,
+    configureGoogle, 'Selecionar JSON');
+  }
+
+  async function configureGoogle() {
+    let ready = false;
+    await run('configure', async () => {
+      const reply = await native('google', { action: 'configure' });
+      if (reply.cancelled) return;
+      await readStatus();
+      ready = true;
+    });
+    if (ready && route === 'agenda' && !editor.open) connectGoogle();
+  }
+
+  function connectGoogle() {
+    if (!link.configured) return setupGoogle();
+    modal('Conectar Google Agenda', `
+      <label>Conta Google<input name="account" type="email" required maxlength="254" placeholder="voce@gmail.com" value="${esc(link.account || db.google?.account || '')}"></label>
+      <p>O navegador vai abrir para você autorizar a leitura dos eventos. Só a conta informada será aceita.</p>
+      <button type="button" class="secondary" data-plan-action="google-setup">Trocar arquivo JSON</button>`,
+    async ({ account }) => {
+      let connected = false;
+      await run('connect', async current => {
+        const reply = await native('google', { action: 'connect', account: account.trim() });
+        if (!current()) return;
+        Object.assign(link, { connected: true, account: reply.account });
+        weeks.clear();
+        if (db.google && db.google.account !== reply.account) storeGoogle(null);
+        connected = true;
+      });
+      if (connected) sync();
+    }, 'Abrir navegador');
+  }
+
+  async function cancelGoogle() {
+    epoch++;
+    try {
+      await native('google', { action: 'cancel' });
+    } catch (err) {
+      notice(err.message || String(err));
+    }
+  }
+
+  function disconnectGoogle() {
+    confirmAction('Desconectar Google Agenda?', 'Os eventos do Google saem do app. Sua agenda no Google não muda.', () => {
+      run('disconnect', async () => {
+        const reply = await native('google', { action: 'disconnect' });
+        epoch++;
+        weeks.clear();
+        Object.assign(link, { connected: false, account: '' });
+        if (state.personal.google) storeGoogle(null);
+        notice(reply.revoked ? 'Google Agenda desconectado' : 'Desconectado. Revogue o acesso também na sua Conta Google.');
+      });
+    });
+  }
+
+  function googleBar() {
+    if (!personal()) return '';
+    const busy = {
+      check: 'Verificando conexão…', sync: 'Atualizando eventos…', configure: 'Aguardando o arquivo…',
+      connect: 'Conclua a autorização no navegador…', disconnect: 'Desconectando…'
+    }[link.busy];
+    const synced = db.google && new Date(db.google.syncedAt).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' });
+    const text = busy || (link.connected
+      ? link.account + (synced ? ' · Atualizado em ' + synced : '')
+      : db.google ? 'Conexão encerrada. Exibindo a cópia de ' + synced : 'Veja aqui os eventos da sua conta, somente leitura.');
+    const act = (action, label, cls = 'secondary') =>
+      `<button class="${cls}" data-plan-action="google-${action}"${link.busy && action !== 'cancel' ? ' disabled' : ''}>${label}</button>`;
+    const buttons = link.busy === 'connect' ? act('cancel', 'Cancelar')
+      : link.connected ? act('sync', icon('rotate-ccw', 13) + ' Atualizar') + act('disconnect', 'Desconectar')
+      : act('connect', 'Conectar', 'primary') + (db.google ? act('disconnect', 'Remover eventos') : '');
+    return `<div class="pl-google-bar">
+      <div><b>Google Agenda</b><p role="status">${esc(text)}</p>
+        ${link.error ? `<p class="pl-google-error" role="alert">${esc(link.error)}</p>` : ''}</div>
+      <div class="pl-google-actions">${buttons}</div>
+    </div>`;
   }
 
   const localDate = iso => new Date(iso + 'T12:00:00');
@@ -110,7 +318,7 @@
     return `<div class="pl-week">${week.map((name, i) => {
       const date = shift(start, i);
       const obj = localDate(date);
-      const events = db.events.filter(e => e.date === date);
+      const events = eventsOn(date);
       return `<button data-plan-day="${date}" aria-pressed="${day === date}"
           aria-label="${fullDate(date)}, ${qty(events.length, 'bloco')}" title="${fullDate(date)}">
         <span>${months[obj.getMonth()]}</span>
@@ -121,9 +329,21 @@
     }).join('')}</div>`;
   }
 
+  function googleRow(e) {
+    const time = e.allDay ? 'Dia inteiro' : e.start + (timeline ? ' – ' + e.end : '');
+    return `<div class="pl-event pl-google-event pl-color-google" title="Google Agenda · ${esc(e.title)}">
+      <span class="pl-time">${esc(time)}</span>
+      <span class="pl-title">${esc(e.title)}</span>
+      <span class="pl-google-tag">${e.recurring ? icon('repeat', 11) + '<span class="pl-sr">Recorrente,</span>' : ''}Google</span>
+    </div>`;
+  }
+
   function agendaView(compact) {
     const day = selectedDay || today();
-    const events = db.events.filter(e => e.date === day).sort((a, b) => a.start.localeCompare(b.start));
+    const events = eventsOn(day);
+    // Depois deste desenho, pois a consulta também redesenha a página.
+    setTimeout(() => watchGoogle(day, compact));
+    const loading = personal() && weeks.get(weekStart(day)) === null;
     const nav = `<div class="pl-week-nav">
       ${day !== today() ? '<button data-plan-action="today">Hoje</button>' : ''}
       ${button('prev', 'Semana anterior', 'chevron-left')}
@@ -149,11 +369,12 @@
         ${compact ? `<button data-plan-action="agenda">Agenda ${icon('arrow-right', 12)}</button>` : ''}
       </div>
       <div class="pl-blocks${timeline ? ' pl-timeline' : ''}">
-        ${events.map(e => `<button class="pl-event pl-color-${esc(e.color)}" data-plan-event="${esc(e.id)}" title="Editar · ${esc(e.title)}">
+        ${events.map(e => e.google ? googleRow(e) : `<button class="pl-event pl-color-${esc(e.color)}" data-plan-event="${esc(e.id)}" title="Editar · ${esc(e.title)}">
           <span class="pl-time">${esc(e.start)}${timeline ? ' – ' + esc(e.end) : ''}</span>
           <span class="pl-title">${esc(e.title)}</span>${icon('pencil', 13)}
-        </button>`).join('') || '<div class="pl-empty">Dia livre</div>'}
+        </button>`).join('') || `<div class="pl-empty">${loading ? 'Carregando eventos…' : 'Dia livre'}</div>`}
       </div>
+      ${compact ? '' : googleBar()}
     </section>`;
   }
 
@@ -223,7 +444,13 @@
     'layout-second': () => { timeline = false; render(); },
     today: () => { selectedDay = null; render(); },
     prev: () => moveWeek(-7),
-    next: () => moveWeek(7)
+    next: () => moveWeek(7),
+    'google-connect': connectGoogle,
+    'google-setup': setupGoogle,
+    'google-console': () => native('google', { action: 'console' }).catch(err => notice(err.message)),
+    'google-cancel': cancelGoogle,
+    'google-sync': () => { weeks.clear(); sync(); },
+    'google-disconnect': disconnectGoogle
   };
 
   function moveWeek(offset) {
@@ -232,6 +459,10 @@
     selectedDay = day;
     render();
   }
+
+  window.addEventListener('focus', () => {
+    if (state && personal() && db.google && !editor.open) watchGoogle(selectedDay || today(), true);
+  });
 
   document.addEventListener('click', ({target}) => {
     const data = target.closest('button')?.dataset;

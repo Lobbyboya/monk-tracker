@@ -1,6 +1,6 @@
 [package]
-name = "ritmo"
-version = "0.1.0"
+name = "monk-tracker"
+version = "0.2.0"
 edition = "2024"
 description = "Hábitos e organização pessoal para Linux"
 
@@ -8,6 +8,13 @@ description = "Hábitos e organização pessoal para Linux"
 gtk = "0.18"
 webkit2gtk = { version = "2.0.2", features = ["v2_40"] }
 serde_json = "1"
+csv = { version = "1.4.0", default-features = false }
+ureq = { version = "3", features = ["json"] }
+sha2 = "0.10"
+base64 = "0.22"
+getrandom = "0.3"
+url = "2"
+chrono = "0.4"
 
 [build-dependencies]
 base64 = "0.22"

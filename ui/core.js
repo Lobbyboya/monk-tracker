@@ -93,3 +93,22 @@ function go(destination) {
   render();
   window.scrollTo(0,0);
 }
+
+const nativePending = new Map();
+function native(service,request={}) {
+  const id=uid();
+  return new Promise((resolve,reject)=>{
+    nativePending.set(id,{resolve,reject});
+    if (prompt('ritmo:native',id+':'+JSON.stringify({service,request}))!=='ok') {
+      nativePending.delete(id);
+      reject(Error('Não foi possível iniciar a integração.'));
+    }
+  });
+}
+window.nativeReply=(id,reply)=>{
+  const pending=nativePending.get(id);
+  if(!pending)return;
+  nativePending.delete(id);
+  if(reply.error)pending.reject(Error(reply.error));
+  else pending.resolve(reply.value);
+};

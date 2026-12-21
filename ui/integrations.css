@@ -1,0 +1,31 @@
+.connect-group,.connect-button,.library-toolbar,.library-info {display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.setting>.connect-group {flex:0 1 auto;justify-content:flex-end}
+.connect-button {background:white;padding:7px 13px 7px 8px;gap:7px;font-size:12px;white-space:nowrap}
+.connect-mark {display:inline-grid;place-items:center;width:23px;height:23px;border-radius:50%}
+.connect-mark.goodreads {background:#efe6cd;color:#49331d;font: bold 20px/1 Georgia,serif;padding-bottom:4px}
+.connect-mark.trakt {background:#ed2842;color:white}
+.connect-mark.trakt svg {fill:currentColor;width:12px}
+.connect-link {color:#116acb;font-size:12px;display:inline-flex;align-items:center;gap:4px;justify-self:start;font-weight:650}
+.connect-link:hover {text-decoration:underline}
+.connect-copy {font-size:13px;line-height:1.6;color:#60646d}
+.connect-preview {padding:15px 18px;background:#f1f6fc;border-radius:16px}
+.connect-preview strong {font-size:18px}
+.connect-preview p {font-size:12px;margin-top:5px;color:#525b67}
+.connect-list {display:grid;gap:8px;max-height:32vh;overflow:auto}
+.connect-list div {padding-bottom:8px;border-bottom:1px solid #eef0f2}
+.connect-list b {display:block;font-size:13px;overflow-wrap:anywhere}
+.connect-list small,.library-info {color:#737781;font-size:12px}
+.connect-code {display:block;text-align:center;letter-spacing:.1em;font-size:25px;background:#f5f5f6;padding:15px;border-radius:15px}
+.connect-dialog input[type=file] {padding:8px;font-size:12px}
+.connect-dialog input::file-selector-button {border:0;border-radius:15px;padding:8px 10px;margin-right:9px;background:#e9ecf1;color:#303448}
+.library-toolbar {justify-content:space-between;margin-top:12px}
+.library-toolbar input {max-width:240px;font-size:13px;padding:8px 12px;border-radius:22px}
+.library-info {margin-top:12px;justify-content:space-between}
+.library-more {display:block;margin:18px auto}
+.fx-page .fx-controls .connect-link {margin-right:auto}
+.fx-list .fx-count {flex-wrap:wrap}
+.monk-signature {color:#73767d;font-weight:600;font-size:12px;letter-spacing:.3px;margin-bottom:5px}
+@media(max-width:620px){
+  .library-toolbar input {width:100%;max-width:none}
+  .setting>.connect-group {justify-content:start}
+}

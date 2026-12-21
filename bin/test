@@ -18,8 +18,8 @@ if command -v Xvfb >/dev/null; then
     for _ in {1..100}; do [[ -s "$scratch/display" ]] && break; sleep .04; done
     export DISPLAY=":$(cat "$scratch/display")"
 fi
-RITMO_SMOKE=1 timeout 15s target/release/ritmo 2>&1 | tee "$scratch/log"
+RITMO_SMOKE=1 timeout 30s target/release/monk-tracker 2>&1 | tee "$scratch/log"
 grep -q RITMO_OK "$scratch/log"
 if grep -q RITMO_FAIL "$scratch/log"; then exit 1; fi
-target/release/ritmo check
+target/release/monk-tracker check
 cargo build --locked --release

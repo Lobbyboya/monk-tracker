@@ -1,8 +1,10 @@
-![Painel do Ritmo com o perfil de demonstração](docs/painel.png)
+![Painel do Monk Tracker com o perfil de demonstração](docs/painel.png)
 
-# Ritmo
+# Monk Tracker
 
-Aplicativo de hábitos e organização pessoal em português para Linux. O executável em Rust cria a janela GTK e gerencia a gravação. O WebKitGTK renderiza HTML, CSS e JavaScript incorporados ao binário. Funciona sem servidor, conta ou conexão com a internet.
+**Monk Mode**
+
+Aplicativo de hábitos e organização pessoal em português para Linux. O executável em Rust cria a janela GTK e gerencia a gravação. O WebKitGTK renderiza HTML, CSS e JavaScript incorporados ao binário. O painel e as importações de arquivos funcionam offline. As conexões com serviços externos são opcionais.
 
 ## Primeiros passos
 
@@ -18,6 +20,18 @@ O primeiro acesso mostra a rotina de Sofia. Em **Ajustes → Usar meu perfil**, 
 
 A tela inicial foi reconstruída da imagem de referência. As ilustrações são vetoriais e as seções que não apareciam na captura foram interpretadas a partir dos nomes e controles visíveis. A saudação e os cartões usam o horário local e a mesma contagem de pendências do dia. O tema é claro e fixo.
 
+## Integrações
+
+Abra **Ajustes** no perfil pessoal. O app mostra os passos de configuração e abre as páginas dos provedores no navegador. Para conectar contas, instale `secret-tool` (pacote `libsecret` no Arch) e use um chaveiro compatível com Secret Service.
+
+- **Google Agenda** — Em **Agenda → Conectar**, ative a API no [Google Cloud](https://console.cloud.google.com/apis/library/calendar-json.googleapis.com), crie um cliente OAuth para computador, selecione o JSON e autorize a conta. O app lê o calendário principal. Consulte o [guia da agenda](docs/google.md).
+- **Goodreads** — Baixe o CSV em [Export Library](https://www.goodreads.com/review/import), selecione o arquivo no app e revise os livros. Para atualizar, importe um novo CSV. O progresso em páginas é acompanhado localmente.
+- **Trakt** — Em **Vincular conta**, crie o app em [My Apps](https://developer.trakt.tv/apps), informe o Client ID e autorize com o código. Use **Atualizar do Trakt** para consultar filmes e séries da lista e do histórico. Também é possível importar uma lista JSON com objetos `movie` ou `show` e identificadores `ids.trakt`.
+
+Revise os títulos antes de importar. Uma nova importação reconhece o mesmo identificador externo, conserva o maior progresso e não envia alterações aos serviços. **Ctrl + Z** desfaz a importação na sessão atual.
+
+Monk Tracker usa o Trakt e não tem endosso ou certificação do Trakt.
+
 ## Atalhos
 
 | Teclas | Ação |
@@ -32,7 +46,7 @@ A tela inicial foi reconstruída da imagem de referência. As ilustrações são
 
 ## Dados locais
 
-O Ritmo salva as alterações em `$XDG_DATA_HOME/ritmo/dados.json` ou, por padrão, em `~/.local/share/ritmo/dados.json`. Ambos os perfis ficam no mesmo arquivo, em texto simples. Cada gravação é validada e substitui atomicamente a anterior. Para fazer backup, feche o app e copie esse arquivo. Execute `ritmo check` com o app fechado para validar a estrutura dos perfis.
+O Monk Tracker mantém compatibilidade com os dados antigos do Ritmo e continua salvando as alterações no mesmo formato em `$XDG_DATA_HOME/ritmo/dados.json` ou, por padrão, em `~/.local/share/ritmo/dados.json`. Ambos os perfis ficam no mesmo arquivo, em texto simples. Cada gravação é validada e substitui atomicamente a anterior. Para fazer backup, feche o app e copie esse arquivo. Execute `monk-tracker check` com o app fechado para validar a estrutura dos perfis.
 
 ## Compilar e instalar
 
@@ -44,6 +58,6 @@ bin/test
 bin/install-local
 ```
 
-O instalador copia o binário para `~/.local/bin/ritmo`, além do ícone e da entrada de menu para seu usuário. A suíte usa uma pasta de dados temporária e percorre as seções da aplicação no próprio WebKitGTK. Sem Xvfb, abre brevemente a janela de teste no desktop.
+O instalador copia o binário para `~/.local/bin/monk-tracker`, além do ícone e da entrada de menu para seu usuário. A suíte usa uma pasta de dados temporária e percorre as seções da aplicação no próprio WebKitGTK. Sem Xvfb, abre brevemente a janela de teste no desktop.
 
 As fontes Manrope e Instrument Serif e os ícones Lucide estão empacotados em `ui/vendor`, com suas licenças.

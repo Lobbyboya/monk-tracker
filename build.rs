@@ -13,7 +13,14 @@ fn main() {
         };
         html = html.replace("/*fonts*/", &format!("@font-face{{font-family:'{font}';src:url(data:font/woff2;base64,{data}) format('woff2');{style}}}\n/*fonts*/"));
     }
-    for name in ["base", "habits", "planner", "finance", "focus"] {
+    for name in [
+        "base",
+        "habits",
+        "planner",
+        "finance",
+        "focus",
+        "integrations",
+    ] {
         let css = fs::read_to_string(format!("ui/{name}.css")).unwrap();
         html = html.replace("/*style*/", &(css + "\n/*style*/"));
     }
@@ -24,6 +31,7 @@ fn main() {
         "habits",
         "planner",
         "finance",
+        "integrations",
         "focus",
         "areas",
         "app",

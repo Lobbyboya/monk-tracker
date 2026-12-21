@@ -1,4 +1,8 @@
+mod bridge;
+mod google;
+mod library;
 mod store;
+mod trakt;
 use gtk::{glib, prelude::*};
 use std::{env, process::ExitCode};
 use store::Store;
@@ -16,8 +20,8 @@ fn open_window(app: &gtk::Application) {
     }
     let window = gtk::ApplicationWindow::builder()
         .application(app)
-        .title("Ritmo")
-        .icon_name("ritmo")
+        .title("Monk Tracker · Monk Mode")
+        .icon_name("monk-tracker")
         .default_width(1112)
         .default_height(860)
         .build();
@@ -81,6 +85,7 @@ fn open_window(app: &gtk::Application) {
                 glib::idle_add_local_once(move || web.try_close());
                 Ok("ok".into())
             }
+            Some("ritmo:native") => Ok(bridge::start(view, &payload).unwrap_or_default()),
             Some("ritmo:load") => store.load(),
             Some("ritmo:save") => store.save(&payload).map(|_| "ok".to_owned()),
             _ => return false,
@@ -116,9 +121,9 @@ fn load_page(view: &WebView) {
 fn main() -> ExitCode {
     match env::args().nth(1).as_deref() {
         Some("--help" | "-h") => println!(
-            "ritmo [open | check | --version]\nAbra o painel ou valide os dados locais com check."
+            "monk-tracker [open | check | --version]\nAbra o painel ou valide os dados locais com check."
         ),
-        Some("--version") => println!("Ritmo {}", env!("CARGO_PKG_VERSION")),
+        Some("--version") => println!("Monk Tracker {}", env!("CARGO_PKG_VERSION")),
         Some("check") => match Store::open().and_then(|store| store.load()) {
             Ok(raw) => println!(
                 "{}",
@@ -134,19 +139,19 @@ fn main() -> ExitCode {
             }
         },
         None | Some("open") => {
-            glib::set_prgname(Some("ritmo"));
-            glib::set_application_name("Ritmo");
+            glib::set_prgname(Some("monk-tracker"));
+            glib::set_application_name("Monk Tracker");
             let flags = if cfg!(feature = "smoke") {
                 gtk::gio::ApplicationFlags::NON_UNIQUE
             } else {
                 Default::default()
             };
-            let app = gtk::Application::new(Some("br.ritmo.desktop"), flags);
+            let app = gtk::Application::new(Some("br.monk.tracker"), flags);
             app.connect_activate(open_window);
-            return ExitCode::from(app.run_with_args(&["ritmo"]).value() as u8);
+            return ExitCode::from(app.run_with_args(&["monk-tracker"]).value() as u8);
         }
         _ => {
-            eprintln!("Use ritmo --help");
+            eprintln!("Use monk-tracker --help");
             return ExitCode::FAILURE;
         }
     }

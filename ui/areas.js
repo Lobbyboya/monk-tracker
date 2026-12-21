@@ -8,9 +8,10 @@ const areaTypes = {
 function preferences() {
   const demo=state.active==='demo';
   const row=(label,detail,action,button)=>`<div class="setting"><div><h3>${label}</h3><p>${detail}</p></div><button class="secondary" data-do="${action}">${button}</button></div>`;
-  return `<section class="card prefs"><h1>Ajustes</h1>
+  return `<section class="card prefs"><div class="monk-signature">Monk Tracker · Monk Mode</div><h1>Ajustes</h1>
     ${row(demo?'Perfil de demonstração':'Perfil pessoal',demo?'Os dados de exemplo da Sofia ficam separados do seu perfil.':'Os seus registros ficam salvos neste computador.','switch',demo?'Usar meu perfil':'Ver demonstração')}
     ${row('Nome no painel',esc(db.name),'rename','Editar')}
+    ${Integrations.settings()}
     ${row('Atalhos de teclado','Pressione ? para consultar os atalhos.','shortcuts','Ver atalhos')}
     </section>`;
 }

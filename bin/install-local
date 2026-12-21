@@ -3,7 +3,8 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 cargo build --release --locked
 data="${XDG_DATA_HOME:-$HOME/.local/share}"
-install -Dm755 target/release/ritmo "$HOME/.local/bin/ritmo"
-install -Dm644 share/ritmo.svg "$data/icons/hicolor/scalable/apps/ritmo.svg"
-install -Dm644 share/ritmo.desktop "$data/applications/ritmo.desktop"
+install -Dm755 target/release/monk-tracker "$HOME/.local/bin/monk-tracker"
+install -Dm644 share/monk-tracker.svg "$data/icons/hicolor/scalable/apps/monk-tracker.svg"
+install -Dm644 share/monk-tracker.desktop "$data/applications/monk-tracker.desktop"
+sed -i "s|^Exec=monk-tracker$|Exec=\"$HOME/.local/bin/monk-tracker\"|" "$data/applications/monk-tracker.desktop"
 if command -v update-desktop-database >/dev/null; then update-desktop-database "$data/applications"; fi

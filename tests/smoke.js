@@ -26,7 +26,7 @@
     go('home');
   };
   window.addEventListener('error',e=>console.error('RITMO_FAIL',e.message));
-  setTimeout(()=>{
+  setTimeout(async ()=>{
     try {
       visitAll();
       if(state.active==='personal'){
@@ -36,6 +36,51 @@
         submit({name:'Alongamento'});
         click('.hab-toggle');
         assert(Habits.remaining()===0,'Hábito pessoal');
+        const csv='Book Id,Title,Author,Number of Pages,Exclusive Shelf,My Rating\n11,"Dois, livros",Sofia,356,currently-reading,4\n23,Teste,John,,read,0';
+        const parsed=await native('goodreads',{file:csv});
+        go('media');
+        click('[data-connect=goodreads]');
+        assert(editor.querySelector('[type=file]'),'Seletor de CSV');
+        closeModal();
+        Integrations.preview('goodreads',parsed);
+        submit({});
+        assert(db.media.length===2 && db.media[0].title==='Dois, livros','Importação Goodreads');
+        click('[data-focus-action=media-more]');
+        Integrations.preview('goodreads',parsed);
+        submit({});
+        assert(db.media.length===2 && db.media[0].current===1,'Reimportação preserva progresso');
+        const batch=Array.from({length:40},(_,i)=>(`${100+i},Volume ${i},Autor,100,to-read,0`));
+        const books=await native('goodreads',{file:csv+'\n'+batch.join('\n')});
+        Integrations.preview('goodreads',books);
+        submit({});
+        const countBooks=()=>main.querySelectorAll('#library-results article').length;
+        assert(countBooks()===36,'Primeira página da biblioteca');
+        click('[data-focus-action=more-items]');
+        assert(countBooks()===42,'Mostrar mais títulos');
+        const search=main.querySelector('[data-library-search]');
+        search.value='volume 38';
+        search.dispatchEvent(new Event('input',{bubbles:true}));
+        assert(countBooks()===1,'Busca na biblioteca');
+        travel(true);
+        assert(db.media.length===2,'Desfazer importação');
+        const trakt=await native('json',{watched:true,file:JSON.stringify([
+          {movie:{title:'Um filme',ids:{trakt:14},runtime:90}},
+          {episode:{season:1,number:3},show:{title:'Série',ids:{trakt:13},aired_episodes:10}}
+        ])});
+        Integrations.preview('trakt',trakt);
+        submit({});
+        assert(db.media.find(m=>m.kind==='film').current===90,'Filme assistido');
+        assert(db.media.find(m=>m.kind==='series').current===1,'Episódios assistidos');
+        click('[data-connect=trakt]');
+        click('[data-trakt=connect]');
+        assert(editor.querySelector('[name=client]'),'Configuração Trakt');
+        closeModal();
+        go('agenda');
+        await new Promise(resolve=>setTimeout(resolve,150));
+        click('[data-plan-action=google-connect]');
+        assert(editor.querySelector('[data-plan-action=google-console]'),'Configuração Google');
+        closeModal();
+        visitAll();
         console.log('RITMO_OK');
         prompt('ritmo:quit','');
         return;

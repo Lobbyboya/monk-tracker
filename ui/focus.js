@@ -5,6 +5,7 @@
     film: { label: 'Filme', unit: 'minutos', by: 'Direção', icon: 'clapperboard', color: '#087569' }
   };
   let selectedKind = 'book';
+  let query = '', limit = 36;
   const selectedIds = {};
   let goalFilter = 'all';
   let expanded = true;
@@ -26,7 +27,7 @@
     };
   }
 
-  const done = item => item.current >= item.total;
+  const done = item => item.total ? item.current >= item.total : !!item.complete;
   const percent = item => done(item) ? 100 : Math.min(99, Math.round(item.current * 100 / item.total));
   const duration = mins => (mins >= 60 ? Math.floor(mins / 60) + 'h ' : '') + (mins % 60) + 'm';
   const shortDate = date => date.split('-').reverse().join('/');
@@ -110,11 +111,15 @@
   }
 
   function controls(item, type) {
+    const statusOnly=type==='media'&&!item.total;
     return `<div class="fx-controls">
+      ${item.remote?Integrations.byRemote(item):''}
+      ${statusOnly?'':`
       <button class="round" ${action(type + '-less', item.id)} aria-label="Diminuir progresso" ${item.current === 0 ? 'disabled' : ''}>${icon('minus', 14)}</button>
       <button class="round" ${action(type + '-more', item.id)} aria-label="Avançar progresso" ${done(item) ? 'disabled' : ''}>${icon('plus', 14)}</button>
+      `}
       <button ${action(type + '-edit', item.id)}>Editar</button>
-      ${done(item) ? '' : `<button ${action(type + '-finish', item.id)}>Concluir</button>`}
+      ${done(item) ? (statusOnly?`<button ${action(type+'-reopen',item.id)}>Reabrir</button>`:'') : `<button ${action(type + '-finish', item.id)}>Concluir</button>`}
       <button ${action(type + '-delete', item.id)} aria-label="Excluir ${esc(item.title)}">${icon('trash-2', 15)}</button>
     </div>`;
   }
@@ -153,12 +158,13 @@
   function mediaSummary(item, compact) {
     const spec = kinds[item.kind];
     const time = item.kind === 'film' ? item.current : item.time;
+    const status = done(item) ? 'Concluído' : item.current ? item.current+' '+spec.unit : 'Total a definir';
     return `<div class="fx-media-box" style="--fx-accent:${spec.color}">
       <button class="fx-meta" ${action(compact ? 'media' : 'media-edit',item.id)}>
         <strong>${esc(item.title)}</strong>
         <span>${item.creator ? 'Por ' + esc(item.creator) : spec.label}</span>
-        ${meter(item)}
-        <span class="fx-count"><b>${item.current}/${item.total}${compact ? '' : ' ' + spec.unit}</b><b>${percent(item)}%</b>${time ? `<b>${duration(time)}</b>` : ''}</span>
+        ${item.total?`${meter(item)}
+        <span class="fx-count"><b>${item.current}/${item.total}${compact ? '' : ' ' + spec.unit}</b><b>${percent(item)}%</b>${time ? `<b>${duration(time)}</b>` : ''}</span>`:`<span class="fx-count"><b>${status}</b></span>`}
         <span class="fx-info">${esc(item.info || (done(item) ? 'Concluído' : 'Em andamento'))}</span>
       </button>
       <button class="fx-art" ${action('media-edit',item.id)} aria-label="Editar ${esc(item.title)}">${cover(item)}</button>
@@ -195,14 +201,37 @@
     </section>`;
   }
 
+  function showLibrary(kind) {
+    selectedKind=kind;
+    query='';
+    limit=36;
+    go('media');
+  }
+
+  function results() {
+    const filtered=items().filter(m=>[m.title,m.creator,m.info].join(' ').toLocaleLowerCase('pt-BR').includes(query.toLocaleLowerCase('pt-BR')));
+    const provider=selectedKind==='book'?'goodreads':'trakt';
+    const last=db.importedAt?.[provider];
+    return `<div class="library-info"><span>${filtered.length} ${filtered.length===1?'título':'títulos'}</span>${last?'Importado em '+shortDate(last):''}</div>
+      <div class="fx-list">${filtered.slice(0,limit).map(m=>`<article>${mediaSummary(m,false)}${controls(m,'media')}</article>`).join('')||'<p>Nenhum título encontrado.</p>'}</div>
+      ${filtered.length>limit?`<button class="secondary library-more" ${action('more-items')}>Mostrar mais</button>`:''}`;
+  }
+
   function mediaPage() {
     return `<section class="card fx-page">
       <div class="fx-page-head"><h1>Entretenimento</h1>
-        <button class="primary" ${action('media-add')}>${icon('plus', 16)} Adicionar ${kinds[selectedKind].label.toLowerCase()}</button></div>
-      ${tabs()}
-      <div class="fx-list">${items().map(m => `<article>${mediaSummary(m,false)}${controls(m,'media')}</article>`).join('') || '<p>Nenhum título nesta lista.</p>'}</div>
+        <div class="connect-group">${Integrations.button(selectedKind==='book'?'goodreads':'trakt')}
+        <button class="primary" ${action('media-add')}>${icon('plus', 16)} Adicionar ${kinds[selectedKind].label.toLowerCase()}</button></div></div>
+      <div class="library-toolbar">${tabs()}<input type="search" aria-label="Buscar na biblioteca" placeholder="Buscar na biblioteca" value="${esc(query)}" data-library-search></div>
+      <div id="library-results">${results()}</div>
     </section>`;
   }
+  document.addEventListener('input',event=>{
+    if(!event.target.matches('[data-library-search]'))return;
+    query=event.target.value;
+    limit=36;
+    document.getElementById('library-results').innerHTML=results();
+  });
 
   function edit(type, item) {
     const goal = type === 'goal';
@@ -210,7 +239,7 @@
     const spec = kinds[kind];
     const title = goal ? 'meta' : spec.label.toLowerCase();
     const field = (label, name, attrs = '', fallback = '') =>
-      `<label>${label}<input name="${name}" value="${esc(item?.[name] ?? fallback)}" ${attrs}></label>`;
+      `<label>${label}<input name="${name}" value="${esc(name==='total'&&!item?.total?fallback:item?.[name]??fallback)}" ${attrs}></label>`;
     const numbers = 'type="number" required step="1" max="9999999"';
     const fields = field('Título', 'title', 'required maxlength="120" pattern=".*\\S.*"') +
       (goal ? field('Categoria', 'category', 'maxlength="32"', 'Pessoal') :
@@ -237,6 +266,8 @@
         Object.assign(entry, {kind, creator: values.creator.trim(), info: values.info.trim(), time: Number(values.time || 0)});
         selectedIds[kind] = entry.id;
       }
+      if(item && !goal && !item.total && item.complete && !entry.current)entry.current=entry.total;
+      if(!goal){query='';limit=36;}
       if (item) Object.assign(item, entry);
       else (goal ? db.goals : db.media).unshift(entry);
       save();
@@ -254,10 +285,15 @@
     if (!button) return;
     const {focusAction: name, focusId: id} = button.dataset;
     switch (name) {
-      case 'goals': case 'media': return go(name);
+      case 'goals': return go(name);
+      case 'media': return showLibrary(selectedKind);
       case 'expand': expanded = !expanded; return render();
       case 'filter': goalFilter = id; return render();
-      case 'kind': selectedKind = id; return render();
+      case 'kind': selectedKind = id; query = ''; limit = 36; return render();
+      case 'more-items':
+        limit += 36;
+        document.getElementById('library-results').innerHTML = results();
+        return;
       case 'prev': case 'next': {
         const keys = Object.keys(kinds);
         const offset = name === 'next' ? 1 : -1;
@@ -279,12 +315,16 @@
           save();
         });
     }
-    if (cmd === 'finish') item.current = item.total;
+    if (cmd === 'finish') {
+      if(item.total)item.current=item.total;
+      else item.complete=true;
+    }
+    if(cmd==='reopen')item.complete=false;
     if (cmd === 'more') item.current = Math.min(item.total, item.current + 1);
     if (cmd === 'less') item.current = Math.max(0, item.current - 1);
     if (type === 'media') selectedIds[item.kind] = item.id;
     save();
   });
 
-  window.Focus = {seed,goalsCard,mediaCard,goalsPage,mediaPage};
+  window.Focus = {seed,goalsCard,mediaCard,goalsPage,mediaPage,showLibrary};
 })();
