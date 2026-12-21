@@ -23,7 +23,11 @@ fn open_window(app: &gtk::Application) {
         .build();
     #[cfg(feature = "smoke")]
     if let Ok(size) = env::var("RITMO_WIDTH") {
-        window.set_default_size(size.parse().unwrap_or(1112), 860);
+        let height = env::var("RITMO_HEIGHT")
+            .ok()
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(860);
+        window.set_default_size(size.parse().unwrap_or(1112), height);
     }
     let store = match Store::open() {
         Ok(s) => s,

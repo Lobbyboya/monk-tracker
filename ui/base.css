@@ -84,14 +84,14 @@ textarea { resize:vertical; min-height:95px }
 @media(min-width:1350px) {
   body>header nav {margin:auto}
 }
-@media(min-width:1350px) and (min-height:950px) {
-  body {zoom:1.16}
+@media(min-width:1280px) and (min-height:950px) {
+  body {zoom:1.16;min-height:86.2vh}
 }
 @media(min-width:1600px) and (min-height:1030px) {
-  body {zoom:1.24}
+  body {zoom:1.24;min-height:80.64vh}
 }
 @media(min-width:1950px) and (min-height:1200px) {
-  body {zoom:1.4}
+  body {zoom:1.4;min-height:71.42vh}
 }
 @media(max-width:1070px) {
   main {padding-inline:14px}
