@@ -1,0 +1,13 @@
+{
+  "name": "monk-tracker-layouts",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node compile.mjs",
+    "check": "node compile.mjs --check"
+  },
+  "devDependencies": {
+    "@openuidev/lang-core": "1.3.1",
+    "zod": "4.6.7"
+  }
+}

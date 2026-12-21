@@ -34,6 +34,7 @@ fn main() {
         "integrations",
         "focus",
         "areas",
+        "home.generated",
         "app",
     ] {
         let js = fs::read_to_string(format!("ui/{name}.js")).unwrap();

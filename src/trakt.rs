@@ -33,7 +33,7 @@ fn agent() -> ureq::Agent {
         .timeout_global(Some(Duration::from_secs(30)))
         .http_status_as_error(false)
         .max_redirects(0)
-        .user_agent("MonkTracker/0.2.0")
+        .user_agent(concat!("MonkTracker/", env!("CARGO_PKG_VERSION")))
         .build()
         .into()
 }

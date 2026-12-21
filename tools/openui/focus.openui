@@ -1,0 +1,3 @@
+root = Home(overview, day)
+overview = Overview(Summary(), Routine(Habits(), Shortcuts()))
+day = Day(Tasks(), Agenda())

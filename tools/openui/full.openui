@@ -1,0 +1,3 @@
+root = Home(overview, board)
+overview = Overview(Summary(), Routine(Habits(), Shortcuts()), Mood())
+board = Dashboard(Sidebar(Expenses(), Media()), MainColumn(Tasks(), Pair(Goals(), Agenda())))

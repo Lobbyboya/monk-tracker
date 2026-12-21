@@ -38,13 +38,12 @@ function summary() {
     </div>
   </section>`;
 }
-function home() {
+function quickActions() {
   const shortcuts=quick.map(([key,title,symbol,color])=>`<button class="card" data-do="${key}" style="--ink:${color}">${icon(symbol,14)}${title}</button>`).join('');
-  return `<div class="overview">${summary()}<div class="actions">${Habits.card()}<div class="quick">${shortcuts}</div></div>${Habits.moodCard()}</div>
-    <div class="dashboard">
-      <aside>${Finance.card()}${Focus.mediaCard()}</aside>
-      <div class="wide">${Planner.tasksCard()}<div class="pair">${Focus.goalsCard()}${Planner.agendaCard()}</div></div>
-    </div>`;
+  return `<div class="quick">${shortcuts}</div>`;
+}
+function home() {
+  return db.homeLayout === 'focus' ? homeLayouts.focus() : homeLayouts.full();
 }
 const pages={home,habits:Habits.page,mood:Habits.moodPage,tasks:Planner.tasksPage,agenda:Planner.agendaPage,goals:Focus.goalsPage,
   media:Focus.mediaPage,finance:Finance.page,settings:preferences};

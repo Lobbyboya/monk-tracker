@@ -31,6 +31,7 @@
       visitAll();
       if(state.active==='personal'){
         assert(db.habits.length===0 && db.tasks.length===0 && db.name==='Teste','Perfil pessoal');
+        assert(state.demo.homeLayout==='focus' && !db.homeLayout && main.querySelector('.dashboard'),'Painel por perfil');
         assert(state.demo.tasks.length===7 && state.demo.habits.length===8,'Dados da demonstração');
         click('[data-hab-act="new"]');
         submit({name:'Alongamento'});
@@ -108,6 +109,17 @@
       assert(db.goals[0].current===13,'Avançar meta');
       go('media');click('[data-focus-action="media-more"]');
       assert(db.media[0].current===201,'Avançar leitura');
+      go('settings'); click('[data-layout=focus]');
+      go('home');
+      assert(main.querySelector('.day-grid .pl-agenda-card') && main.querySelector('.hab-card') && !main.querySelector('.fin-card'),'Painel Foco');
+      assert(document.documentElement.scrollWidth<=innerWidth+1,'Largura do painel Foco');
+      const pending=Planner.counts().tasks;
+      click('[data-plan-toggle]');
+      assert(Planner.counts().tasks===pending-1,'Tarefas em Foco');
+      travel(true);
+      travel(true);
+      assert(main.querySelector('.dashboard .fin-card') && main.querySelector('.hab-mood'),'Desfazer painel');
+      travel(false);
       go('settings'); click('[data-do="switch"]'); submit({name:'Teste'});
     } catch(error) {
       console.error('RITMO_FAIL',error.message,error.stack);

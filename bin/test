@@ -1,6 +1,9 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd "$(dirname "$0")/.."
+if [[ -d tools/openui/node_modules/@openuidev/lang-core ]]; then
+    node tools/openui/compile.mjs --check
+fi
 cargo test --locked --release
 cargo build --locked --release --features smoke
 scratch=$(mktemp -d)

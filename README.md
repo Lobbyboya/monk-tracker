@@ -20,6 +20,10 @@ O primeiro acesso mostra a rotina de Sofia. Em **Ajustes → Usar meu perfil**, 
 
 A tela inicial foi reconstruída da imagem de referência. As ilustrações são vetoriais e as seções que não apareciam na captura foram interpretadas a partir dos nomes e controles visíveis. A saudação e os cartões usam o horário local e a mesma contagem de pendências do dia. O tema é claro e fixo.
 
+## Tela inicial
+
+Em **Ajustes → Tela inicial**, escolha **Completo** para ver todos os cartões ou **Foco** para concentrar o painel no resumo do dia, nos hábitos, nas tarefas e na agenda. Os atalhos rápidos ficam disponíveis em ambos. A escolha vale apenas para o perfil atual, e todas as seções continuam no menu.
+
 ## Integrações
 
 Abra **Ajustes** no perfil pessoal. O app mostra os passos de configuração e abre as páginas dos provedores no navegador. Para conectar contas, instale `secret-tool` (pacote `libsecret` no Arch) e use um chaveiro compatível com Secret Service.
@@ -61,3 +65,16 @@ bin/install-local
 O instalador copia o binário para `~/.local/bin/monk-tracker`, além do ícone e da entrada de menu para seu usuário. A suíte usa uma pasta de dados temporária e percorre as seções da aplicação no próprio WebKitGTK. Sem Xvfb, abre brevemente a janela de teste no desktop.
 
 As fontes Manrope e Instrument Serif e os ícones Lucide estão empacotados em `ui/vendor`, com suas licenças.
+
+## Editar os painéis com OpenUI
+
+Os arquivos [full.openui](tools/openui/full.openui) e [focus.openui](tools/openui/focus.openui) definem a composição dos cartões em [OpenUI Lang](https://github.com/thesysdev/openui). O [compilador local](tools/openui/compile.mjs) usa `@openuidev/lang-core` e Zod para definir a biblioteca de componentes e converter os dois painéis em chamadas aos cartões interativos do app. Os dados do perfil só entram quando o WebKitGTK desenha a tela.
+
+O arquivo gerado [home.generated.js](ui/home.generated.js) acompanha o código. Isso permite compilar com Cargo e executar offline, sem Node, conta na Thesys ou chave de API. Para alterar os painéis, use Node e pnpm e inclua o arquivo gerado no mesmo commit.
+
+```sh
+pnpm --dir tools/openui install --frozen-lockfile --ignore-scripts
+pnpm --dir tools/openui run build
+pnpm --dir tools/openui run check
+bin/test
+```

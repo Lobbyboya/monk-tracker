@@ -11,10 +11,25 @@ function preferences() {
   return `<section class="card prefs"><div class="monk-signature">Monk Tracker · Monk Mode</div><h1>Ajustes</h1>
     ${row(demo?'Perfil de demonstração':'Perfil pessoal',demo?'Os dados de exemplo da Sofia ficam separados do seu perfil.':'Os seus registros ficam salvos neste computador.','switch',demo?'Usar meu perfil':'Ver demonstração')}
     ${row('Nome no painel',esc(db.name),'rename','Editar')}
+    <div class="setting">
+      <div><h3 id="home-label">Tela inicial</h3>
+        <p>Em Foco, veja só o resumo do dia, os hábitos, as tarefas e a agenda.</p></div>
+      <div class="home-options" role="group" aria-labelledby="home-label">
+        <button data-layout="full" aria-pressed="${db.homeLayout!=='focus'}">${icon('layout-grid',14)} Completo</button>
+        <button data-layout="focus" aria-pressed="${db.homeLayout==='focus'}">${icon('compass',14)} Foco</button>
+      </div>
+    </div>
     ${Integrations.settings()}
     ${row('Atalhos de teclado','Pressione ? para consultar os atalhos.','shortcuts','Ver atalhos')}
     </section>`;
 }
+main.addEventListener('click', event => {
+  const choice = event.target.closest('button[data-layout]');
+  if (!choice || choice.getAttribute('aria-pressed') === 'true') return;
+  db.homeLayout = choice.dataset.layout;
+  save();
+  main.querySelector('[data-layout][aria-pressed=true]')?.focus({preventScroll:true});
+});
 function healthPage() {
   const records=Object.entries(db.wellness).sort(([a],[b])=>b.localeCompare(a));
   return `<section class="card area"><div class="area-top"><h1>Saúde</h1>
