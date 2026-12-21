@@ -196,3 +196,8 @@
 .fx-pair label { min-width: 0; }
 .fx-pair input { width: 100%; }
 .fx-page button:not(:disabled):hover, .fx-goals button:hover, .fx-media button:hover { opacity: .78; }
+@container (min-width:280px) and (max-width:330px) {
+  .fx-highlight { grid-template-columns: minmax(0,23%) minmax(0,1fr); gap:9px; }
+  .fx-highlight .fx-art { display:block }
+  .fx-next { padding-inline:7px }
+}

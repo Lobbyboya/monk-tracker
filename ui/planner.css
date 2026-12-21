@@ -198,6 +198,6 @@
 }
 @container (max-width: 249px) {
   .pl-agenda-tools { flex-wrap: wrap; }
-  .pl-agenda-tools .pl-segment { display: none; }
+  .pl-agenda-tools .pl-segment > button { width: 17px; }
   .pl-task-intro .pl-segment { display: none; }
 }

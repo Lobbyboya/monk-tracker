@@ -102,7 +102,7 @@ textarea { resize:vertical; min-height:95px }
   body>header {padding-inline:14px}
   body>header nav button {padding-inline:7px}
 }
-@media(max-width:947px) {
+@media(max-width:849px) {
   .overview {grid-template-columns:1fr 1fr; gap:14px}
   .overview .summary {min-height:263px}
   .overview .hab-mood {grid-column:1/-1;height:auto}
@@ -128,7 +128,7 @@ textarea { resize:vertical; min-height:95px }
 .greeting .avatar svg { display:block }
 .greeting button[data-go=settings] { white-space:normal; overflow-wrap:anywhere }
 .nav-all { display:none }
-@media(max-width:1030px) {
+@media(max-width:879px) {
   body>header {margin-right:41px}
   .nav-all {position:fixed; top:11px; right:9px; z-index:6; display:grid; place-items:center; border-radius:50%; width:31px; height:31px; background:#fff; border:1px solid #dedfe3; box-shadow:-6px 0 8px #f4f5f7}
   .menu-grid {display:grid; grid-template-columns:1fr 1fr; gap:6px}
@@ -137,3 +137,16 @@ textarea { resize:vertical; min-height:95px }
 }
 .fin-card .fin-card-hero { flex-wrap:wrap; row-gap:2px; white-space:normal; overflow-wrap:anywhere }
 .fin-card .fin-card-budget {min-width:0}
+@media(min-width:850px) and (max-width:980px) {
+  main:not(.details) {zoom:.9}
+  .dashboard {grid-template-columns:250px minmax(0,1fr)}
+  .dashboard .pair {grid-template-columns:minmax(0,1fr) 266px}
+  .overview {grid-template-columns:minmax(0,1.2fr) minmax(0,1fr) minmax(230px,.78fr)}
+}
+@media(min-width:880px) and (max-width:1030px) {
+  body>header nav button {font-size:10px; gap:3px; padding-inline:clamp(3px,calc(3vw - 23px),7px)}
+  body>header nav button svg {width:11px}
+}
+@media(min-width:850px) and (max-width:1070px) {
+  .greeting {font-size:clamp(16px,5.85cqw,20px);letter-spacing:-.4px}
+}
