@@ -93,3 +93,7 @@ pnpm test
 ```
 
 Os testes sobem um Postgres e um PostgREST temporários no Docker.
+
+### Extensão de nova aba
+
+Com `VITE_SUPABASE_URL` e `VITE_SUPABASE_PUBLISHABLE_KEY` em `web/.env.local`, rode `bin/install-extension`. Em `chrome://extensions`, ative o **Modo do desenvolvedor**, clique em **Carregar sem compactação** e escolha a pasta mostrada pelo comando. Para atualizar, rode o comando de novo e clique em recarregar no cartão da extensão.

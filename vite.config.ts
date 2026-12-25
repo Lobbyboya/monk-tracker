@@ -1,6 +1,31 @@
-import { defineConfig } from 'vite';
+import { readFileSync } from 'node:fs';
+import { defineConfig, loadEnv, type Plugin } from 'vite';
 
-export default defineConfig({
-  root: 'web',
-  build: { outDir: '../dist/web', emptyOutDir: true }
+/** Junta à página o manifest, o ícone e o script de segundo plano da extensão. */
+function extension(supabaseUrl: string | undefined): Plugin {
+  if (!supabaseUrl) throw new Error('Defina VITE_SUPABASE_URL em web/.env.local antes de gerar a extensão.');
+  return {
+    name: 'extension',
+    generateBundle() {
+      const manifest = JSON.parse(readFileSync('extension/manifest.json', 'utf8'));
+      // A página só executa os próprios scripts e só conversa com o projeto do Supabase.
+      manifest.content_security_policy = { extension_pages: `script-src 'self'; object-src 'none'; connect-src 'self' ${new URL(supabaseUrl).origin}` };
+      this.emitFile({ type: 'asset', fileName: 'manifest.json', source: JSON.stringify(manifest, null, 2) });
+      for (const file of ['background.js', 'icon.png']) this.emitFile({ type: 'asset', fileName: file, source: readFileSync(`extension/${file}`) });
+    }
+  };
+}
+
+export default defineConfig(({ mode }) => {
+  const ext = mode === 'extension';
+  return {
+    root: 'web',
+    base: ext ? './' : '/',
+    plugins: ext ? [extension(loadEnv(mode, 'web').VITE_SUPABASE_URL)] : [],
+    build: {
+      outDir: ext ? '../dist/extension' : '../dist/web',
+      emptyOutDir: true,
+      rolldownOptions: { input: ['web/index.html', 'web/callback.html'] }
+    }
+  };
 });

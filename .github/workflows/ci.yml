@@ -18,5 +18,9 @@ jobs:
       - run: pnpm typecheck
       - run: pnpm test
       - run: pnpm build:web
+      - run: pnpm build:ext
+        env:
+          VITE_SUPABASE_URL: https://exemplo.supabase.co
+          VITE_SUPABASE_PUBLISHABLE_KEY: exemplo
       - run: pnpm --dir tools/openui install --frozen-lockfile --ignore-scripts
       - run: pnpm --dir tools/openui run check

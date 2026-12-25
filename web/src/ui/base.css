@@ -3,7 +3,8 @@
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
 :root { font-family: Manrope, sans-serif; font-size: 14px; font-weight: 500; color: #111216; background: #f4f5f7; }
-body { min-height: 100vh; margin: 0; }
+/* O navegador define outra fonte e tamanho no body das páginas de extensão. */
+body { min-height: 100vh; margin: 0; font-family: inherit; font-size: inherit; }
 h1, h2, h3, p { margin: 0; }
 button, input, select, textarea { color: inherit; font: inherit; }
 button { padding: 0; border: 0; background: none; cursor: pointer; }
@@ -26,6 +27,7 @@ main > .card { display: grid; gap: 16px; padding: 24px; }
 .form-error:empty { display: none; }
 
 .round, .secondary, .primary { display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 10px 17px; border: 1px solid #e7e8eb; border-radius: 40px; background: #f3f4f6; font-size: 13px; font-weight: 650; color: #393c44; }
+a.primary { text-decoration: none; }
 .round { flex: none; width: 28px; height: 28px; padding: 0; }
 .primary { border-color: transparent; background: #0069d2; color: #fff; }
 .primary.danger { background: #c22f48; }

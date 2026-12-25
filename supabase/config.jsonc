@@ -4,16 +4,10 @@
   "project_id": "monk-tracker",
   "auth": {
     "site_url": "http://localhost:5173",
-    "email": {
-      "enable_confirmations": true,
-      "otp_length": 6,
-      "otp_expiry": 600,
-      "max_frequency": "60s",
-      "template": {
-        // Primeiro acesso e acessos seguintes: o mesmo e-mail, com o código em vez de um link.
-        "confirmation": { "subject": "Seu código do Monk Tracker", "content_path": "./supabase/templates/codigo.html" },
-        "magic_link": { "subject": "Seu código do Monk Tracker", "content_path": "./supabase/templates/codigo.html" }
-      }
-    }
+    // Páginas que podem receber o link de entrada: a extensão (ID fixado pela `key` do manifest) e o desenvolvimento local.
+    "additional_redirect_urls": [
+      "chrome-extension://nbmakkcchjdailncjgdlbgmhgcdoiddg/callback.html",
+      "http://localhost:5173/callback.html"
+    ]
   }
 }
