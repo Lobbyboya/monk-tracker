@@ -78,3 +78,18 @@ pnpm --dir tools/openui run build
 pnpm --dir tools/openui run check
 bin/test
 ```
+
+## Migração para a web
+
+A próxima versão roda no navegador, em TypeScript com Supabase, e está em construção em `web/` e `supabase/`. O app em Rust continua sendo a versão em uso.
+
+- `web/src/core/legacy.ts` converte o `dados.json` em linhas do banco e de volta, e lista tudo o que precisou ajustar ou ignorar.
+- `supabase/migrations/` tem as tabelas, as permissões por usuário e as funções transacionais.
+
+```sh
+pnpm install
+pnpm typecheck
+pnpm test
+```
+
+Os testes sobem um Postgres temporário no Docker. Para usar outro banco vazio, defina `TEST_DATABASE_URL`.
