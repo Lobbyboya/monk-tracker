@@ -104,7 +104,7 @@ function taskRow(task, compact) {
     <button class="pl-edit-task" data-plan-task="${esc(id)}" title="Editar · ${esc(title)} · ${shortDate(date)}${repeatLabel ? ' · ' + repeatLabel : ''}">
       <span class="pl-priority pl-level-${priorities.indexOf(priority)}">${icon('flag', 10)}${esc(priority)}</span>
       <span class="pl-title">${esc(title)}</span>
-      <span class="pl-meta">${repeatTag}<span class="pl-due${late ? ' pl-late' : ''}">${due}</span></span>
+      <span class="pl-meta">${!compact && task.list ? `<span class="pl-listname">${esc(task.list)}</span>` : ''}${repeatTag}<span class="pl-due${late ? ' pl-late' : ''}">${due}</span></span>
     </button>
   </div>`;
 }
@@ -136,7 +136,8 @@ function tasksView(compact) {
   return `<section class="card pl pl-page">
     <div class="pl-head">
       <div><h2>Tarefas</h2><p>${qty(pending.length, 'tarefa')} pendente${pending.length === 1 ? '' : 's'}${allTasks ? '' : ' até hoje'}</p></div>
-      <button class="primary" data-plan-action="add-task">${icon('plus')} Nova tarefa</button>
+      <div class="connect-group"><button class="secondary" data-do="import-ticktick">Importar do TickTick</button>
+      <button class="primary" data-plan-action="add-task">${icon('plus')} Nova tarefa</button></div>
     </div>
     <div class="pl-tasks-bar">
       ${tabs}
@@ -224,6 +225,7 @@ function editItem(kind, item) {
         <label>Fim<input data-plan-end name="end" type="time" required value="${item?.end || '10:00'}"></label>
       </div>
       <label>Cor<select name="color">${options(colors, item?.color || 'blue')}</select></label>`}
+    ${task && (item?.notes || item?.time) ? `<div class="pl-notes">${esc([item.time && 'Horário: ' + item.time, item.notes].filter(Boolean).join('\n\n'))}</div>` : ''}
     ${item ? `<button type="button" class="pl-remove" data-plan-remove="${kind}" data-plan-id="${esc(item.id)}">
       ${icon('trash-2', 15)} Excluir ${noun}</button>` : ''}`, values => {
       const record = item || { id: uid() };
@@ -338,5 +340,6 @@ export const Planner = {
   seed, counts,
   tasksCard: () => tasksView(true), tasksPage: () => tasksView(false),
   agendaCard: () => agendaView(true), agendaPage: () => agendaView(false),
+  showAll: () => { allTasks = true; go('tasks'); },
   addTask: actions['add-task'], addEvent: actions['add-event']
 };

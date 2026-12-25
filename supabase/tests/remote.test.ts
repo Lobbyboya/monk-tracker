@@ -202,3 +202,36 @@ test('formulário aberto sobre um registro que mudou em outro aparelho não o so
   expect(app.notice).toHaveBeenCalledWith(expect.stringContaining('mudou em outra aba'));
   expect(legacy(app.store).tasks[0].title).toBe('outro aparelho');
 });
+
+test('uma importação grande grava em poucos pedidos, desfaz e refaz por inteiro', async () => {
+  const calls: string[] = [];
+  const { store, notice } = await openStore(user, (url, init) => { calls.push(`${init?.method} ${url}`); return fetch(url, init); });
+  const start = legacy(store);
+  calls.length = 0;
+  await edit(store, db => {
+    db.financeCategories.push({ id: 'cat-9', name: 'Nova', color: '#18a472', stripe: '#128d61', dot: '#18a472', budget: 0, system: false, light: false });
+    for (let i = 0; i < 1201; i++) db.tasks.push({ id: `ticktick-${i}`, title: `T${i}`, date: T, priority: 'Baixa', done: false, list: 'Casa', notes: 'a\nb', ...(i % 2 && { repeat: 'monthly', repeatDay: 25 }) });
+    for (let i = 0; i < 12; i++) db.expenses.unshift({ id: `ofx-${i}`, title: 'x', amount: 1.5, category: 'cat-9', date: T, payment: 'Pix', note: '' });
+  });
+  expect(calls.length).toBeLessThan(8);
+  const full = legacy(store);
+  expect(full.tasks).toHaveLength(1201);
+  expect(full.tasks[7]).toMatchObject({ title: 'T7', list: 'Casa', notes: 'a\nb', repeat: 'monthly' });
+  expect(full.expenses[0].id).toBe('ofx-11');
+  for (let round = 0; round < 2; round++) {
+    await store.undo();
+    expect(legacy(store)).toEqual(start);
+    expect(legacy((await openStore(user)).store)).toEqual(start);
+    await store.redo();
+    expect(legacy(store)).toEqual(full);
+    expect(legacy((await openStore(user)).store)).toEqual(full);
+  }
+  expect(new Set(notice.mock.calls.flat())).toEqual(new Set(['Alteração desfeita', 'Alteração refeita']));
+  // Outro aparelho editou um item: desfazer não apaga nada.
+  const other = await openStore(user);
+  await edit(other.store, db => { db.tasks[3].title = 'outro aparelho'; });
+  await store.refresh();
+  await store.undo();
+  expect(notice).toHaveBeenLastCalledWith(expect.stringContaining('mudou em outra aba'));
+  expect(legacy(store).tasks).toHaveLength(1201);
+}, 60_000);

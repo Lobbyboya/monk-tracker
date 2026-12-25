@@ -1,7 +1,7 @@
 /* Estado de um perfil: leitura com cache, gravação em fila e desfazer por operação. */
 import { ConflictError, OfflineError, type Backend } from './backend';
 import type { CategoryRow, HabitRow } from './model';
-import { canonical, COLLECTIONS, content, findRow, keyOf, put, reduce, rowsOf, type Key, type Op, type Row, type Stored, type Table, type Versioned } from './ops';
+import { canonical, COLLECTIONS, content, findRow, keyOf, put, putMany, reduce, rowsOf, type Key, type Op, type Row, type Stored, type Table, type Versioned } from './ops';
 
 export interface Cache { read(): Promise<Stored | null>; write(s: Stored): Promise<void> }
 /** Monta a operação a partir do estado atual; null quando não há nada a fazer. */
@@ -159,6 +159,23 @@ export class Store {
         }
         const { version: _v, created_at: _c, ...row } = old;
         return { kind: 'insert', table: op.table, row, was: version };
+      }
+      case 'insertMany': {
+        const rows = await api.insertMany(op.table, op.rows), was = new Map(op.rows.map((r, i) => [(r as Row).id, op.was?.[i] ?? 0]));
+        this.confirmed = putMany(before, op.table, rows);
+        const refs = rows.map(r => ({ id: String(r.id), version: r.version }));
+        for (const r of refs) this.passed(op.table, { id: r.id }, was.get(r.id)!, r.version);
+        return { kind: 'deleteMany', table: op.table, refs };
+      }
+      case 'deleteMany': {
+        const now = new Map(rowsOf(before, op.table).map(r => [r.id, r]));
+        const refs = op.refs.map(r => ({ id: r.id, version: this.latest(op.table, { id: r.id }, r.version) }));
+        // Confere tudo antes, para não apagar só uma parte.
+        if (refs.some(r => now.get(r.id)?.version !== r.version)) throw new ConflictError();
+        await api.removeMany(op.table, refs);
+        this.confirmed = putMany(before, op.table, [], refs);
+        const rows = refs.map(r => { const { version: _v, created_at: _c, ...row } = now.get(r.id)!; return row; });
+        return { kind: 'insertMany', table: op.table, rows, was: refs.map(r => r.version) };
       }
       case 'restore': {
         await api.restore(op.habit, op.logs);

@@ -220,7 +220,8 @@ function results() {
 function mediaPage() {
   return `<section class="card fx-page">
     <div class="fx-page-head"><h1>Entretenimento</h1>
-      <div>
+      <div class="connect-group">
+      ${selectedKind === 'book' ? '<button class="secondary" data-do="import-goodreads">Importar do Goodreads</button>' : ''}
       <button class="primary" ${action('media-add')}>${icon('plus', 16)} Adicionar ${kinds[selectedKind].label.toLowerCase()}</button></div></div>
     <div class="library-toolbar">${tabs()}<input type="search" aria-label="Buscar na biblioteca" placeholder="Buscar na biblioteca" value="${esc(query)}" data-library-search></div>
     <div id="library-results">${results()}</div>

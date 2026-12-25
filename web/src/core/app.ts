@@ -32,12 +32,14 @@ export function sync(): boolean {
   db = base?.profile ? toLegacy(base as Snapshot) : null;
   return true;
 }
-export function save() {
+/** A promessa termina quando a gravação termina, com ou sem sucesso. */
+export function save(): Promise<void> {
   const change = base && diff(base, toSnapshot(db).snapshot);
-  if (change) void store.dispatch(() => change);
+  const saving = change ? store.dispatch(() => change) : Promise.resolve();
   // Sem internet ou sem mudança: descarta o que a tela tiver alterado na cópia.
   if (base === store.data) db = toLegacy(base as Snapshot);
   draw();
+  return saving;
 }
 export const render = () => draw();
 export function go(destination: string) {

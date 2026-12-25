@@ -947,6 +947,7 @@ function page() {
           safeIcon('sliders-horizontal', 14) +
           '<span>Orçamento</span>' +
         '</button>' +
+        '<button type="button" class="fin-btn-secondary" data-do="import-bank"><span>Importar extrato</span></button>' +
         '<button type="button" class="primary fin-add-primary" data-fin-add>' +
           safeIcon('plus', 15) +
           '<span>Novo gasto</span>' +
@@ -1436,5 +1437,6 @@ export const Finance = {
   card: card,
   page: page,
   add: add,
+  show: function (month) { view.month = month; go('finance'); },
   budget: function () { view.month = currentMonthKey(); openBudgetModal(); }
 };

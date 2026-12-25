@@ -2,5 +2,6 @@
 /tools/openui/node_modules/
 /node_modules/
 /dist/
+/web/public/tokens-local.json
 .env.local
 .env.*.local
