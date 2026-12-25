@@ -1,7 +1,7 @@
 import type { PostgrestError, SupabaseClient } from '@supabase/supabase-js';
 import { toSnapshot } from './legacy';
-import type { HabitLogRow, HabitRow } from './model';
-import { findRow, keyOf, put, reduce, type AnyRow, type Key, type Rows, type Stored, type Table, type Versioned } from './ops';
+import type { CategoryRow, HabitLogRow, HabitRow } from './model';
+import { findRow, keyOf, put, reduce, type Collection, type Key, type Move, type Next, type Op, type Ref, type Row, type Stored, type Table } from './ops';
 
 /** O registro mudou ou sumiu desde a última leitura. */
 export class ConflictError extends Error {}
@@ -10,51 +10,68 @@ export class OfflineError extends Error {}
 export interface Backend {
   load(): Promise<Stored>;
   create(name: string): Promise<void>;
-  insert(table: Table, row: Rows[Table]): Promise<AnyRow>;
-  update(table: Table, key: Key, version: number, patch: object): Promise<AnyRow>;
-  remove(table: Table, key: Key, version: number): Promise<void>;
+  insert(table: Collection, row: object): Promise<Row>;
+  update(table: Table, key: Key, version: number, patch: object): Promise<Row>;
+  remove(table: Collection, key: Key, version: number): Promise<void>;
   restore(habit: HabitRow, logs: HabitLogRow[]): Promise<void>;
   reorder(ids: string[]): Promise<void>;
+  /** `next` volta nulo quando a tarefa já tinha uma sucessora. */
+  complete(id: string, version: number, next: Next): Promise<{ task: Row; next: Row | null }>;
+  uncomplete(id: string, version: number, next: Ref): Promise<Row>;
+  move(moves: Move[]): Promise<Row[]>;
+  removeCategory(id: string, version: number): Promise<Ref[]>;
+  restoreCategory(category: CategoryRow, expenses: Ref[]): Promise<void>;
 }
 
-/* PT409: funções do banco. 23505 e 23503: a linha já existe, ou o hábito dela foi apagado. */
+/* PT409: funções do banco. 23505 e 23503: a linha já existe, ou aquela de que ela depende foi apagada. */
 const CONFLICTS = ['PT409', '23505', '23503'];
-
-async function run<T>(request: () => PromiseLike<{ data: T; error: PostgrestError | null; status: number }>): Promise<T> {
-  // Sem rede, falha na hora em vez de esperar a renovação da sessão.
-  if (globalThis.navigator?.onLine === false) throw new OfflineError();
-  const reply = await request();
-  if (!reply.error) return reply.data;
-  if (reply.status === 0) throw new OfflineError(reply.error.message);
-  if (CONFLICTS.includes(reply.error.code)) throw new ConflictError(reply.error.message);
-  throw new Error(reply.error.message);
-}
 
 export class RemoteBackend implements Backend {
   constructor(private client: Pick<SupabaseClient, 'from' | 'rpc'>) {}
 
-  async load() { return await run(() => this.client.rpc('get_profile')) as Stored; }
-  async create(name: string) { await run(() => this.client.rpc('import_profile', { p: toSnapshot({ name }).snapshot })); }
-  async insert(table: Table, row: object) { return this.row(await run(() => this.client.from(table).insert(row).select())); }
+  async load() { return await this.rpc('get_profile') as Stored; }
+  async create(name: string) { await this.rpc('import_profile', { p: toSnapshot({ name }).snapshot }); }
+  async insert(table: Collection, row: object) { return only(await this.run(() => this.client.from(table).insert(row).select())); }
   async update(table: Table, key: Key, version: number, patch: object) {
-    return this.row(await run(() => this.client.from(table).update(patch).match(key).eq('version', version).select()));
+    return only(await this.run(() => this.client.from(table).update(patch).match(key).eq('version', version).select()));
   }
-  async remove(table: Table, key: Key, version: number) {
-    this.row(await run(() => this.client.from(table).delete().match(key).eq('version', version).select()));
+  async remove(table: Collection, key: Key, version: number) {
+    only(await this.run(() => this.client.from(table).delete().match(key).eq('version', version).select()));
   }
   async restore(habit: HabitRow, logs: HabitLogRow[]) {
     // Só acrescenta o que falta, em uma transação; o perfil existente não é alterado.
     const { profile } = toSnapshot({ name: '' }).snapshot;
-    await run(() => this.client.rpc('import_profile', { p: { profile, habits: [habit], habit_logs: logs } }));
+    await this.rpc('import_profile', { p: { profile, habits: [habit], habit_logs: logs } });
   }
-  async reorder(ids: string[]) { await run(() => this.client.rpc('reorder', { p_table: 'habits', p_ids: ids })); }
+  async reorder(ids: string[]) { await this.rpc('reorder', { p_table: 'habits', p_ids: ids }); }
+  async complete(id: string, version: number, next: Next) {
+    return await this.rpc('complete_task', { p_id: id, p_version: version, p_next: next }) as { task: Row; next: Row | null };
+  }
+  async uncomplete(id: string, version: number, next: Ref) {
+    return await this.rpc('undo_complete_task', { p_id: id, p_version: version, p_next_version: next.version }) as Row;
+  }
+  async move(moves: Move[]) { return await this.rpc('move_tasks', { p_moves: moves }) as Row[]; }
+  async removeCategory(id: string, version: number) {
+    return (await this.rpc('delete_category', { p_id: id, p_version: version }) as { expenses: Ref[] }).expenses;
+  }
+  async restoreCategory(category: CategoryRow, expenses: Ref[]) { await this.rpc('restore_category', { p_category: category, p_expenses: expenses }); }
 
-  private row(rows: unknown): AnyRow {
-    const [row] = rows as (AnyRow & { user_id?: string })[];
-    if (!row) throw new ConflictError();
-    const { user_id: _, ...rest } = row;
-    return rest as AnyRow;
+  private rpc(name: string, args?: object): Promise<unknown> { return this.run(() => this.client.rpc(name, args)); }
+  private async run<T>(request: () => PromiseLike<{ data: T; error: PostgrestError | null; status: number }>): Promise<T> {
+    // Sem rede, falha na hora em vez de esperar a renovação da sessão.
+    if (globalThis.navigator?.onLine === false) throw new OfflineError();
+    const reply = await request();
+    if (!reply.error) return reply.data;
+    if (reply.status === 0) throw new OfflineError(reply.error.message);
+    if (CONFLICTS.includes(reply.error.code)) throw new ConflictError(reply.error.message);
+    throw new Error(reply.error.message);
   }
+}
+function only(rows: unknown): Row {
+  const [row] = rows as Row[];
+  if (!row) throw new ConflictError();
+  const { user_id: _u, system: _s, ...rest } = row;
+  return rest as Row;
 }
 
 /** Perfil de demonstração: mesmas regras de versão, sem servidor. */
@@ -64,34 +81,60 @@ export class DemoBackend implements Backend {
 
   async load() { return structuredClone(this.state); }
   async create() {}
-  async insert(table: Table, row: Rows[Table]) {
-    const key = keyOf(table, row);
-    if (findRow(this.state, table, key)) throw new ConflictError();
-    return this.write(table, key, row);
+  async insert(table: Collection, row: object) {
+    if (findRow(this.state, table, keyOf(table, row))) throw new ConflictError();
+    return this.write(table, row);
   }
-  async update(table: Table, key: Key, version: number, patch: object) { return this.write(table, key, { ...this.current(table, key, version), ...patch }); }
-  async remove(table: Table, key: Key, version: number) {
+  async update(table: Table, key: Key, version: number, patch: object) { return this.write(table, { ...this.current(table, key, version), ...patch }); }
+  async remove(table: Collection, key: Key, version: number) {
     this.current(table, key, version);
     this.commit(put(this.state, table, key, null));
   }
   async restore(habit: HabitRow, logs: HabitLogRow[]) {
-    const stamp = <T extends object>(row: T): Versioned<T> => ({ ...row, version: ++this.version });
-    this.commit(reduce(this.state, { kind: 'restore', habit: stamp(habit), logs: logs.map(stamp) }));
+    this.write('habits', habit);
+    for (const log of logs) this.write('habit_logs', log);
   }
   async reorder(ids: string[]) {
-    if ([...ids].sort().join() !== this.state.habits.map(h => h.id).sort().join()) throw new ConflictError();
+    if (ids.toSorted().join() !== this.state.habits.map(h => h.id).sort().join()) throw new ConflictError();
     this.commit(reduce(this.state, { kind: 'reorder', ids }));
   }
+  async complete(id: string, version: number, next: Next) {
+    const task = this.current('tasks', { id }, version);
+    if (task.next_id) return { task: this.write('tasks', { ...task, done: true }), next: null };
+    const after = this.apply({ kind: 'complete', id, version, next });
+    return { task: this.write('tasks', findRow(after, 'tasks', { id })!), next: this.write('tasks', findRow(after, 'tasks', { id: next.id })!) };
+  }
+  async uncomplete(id: string, version: number, next: Ref) {
+    this.current('tasks', { id }, version);
+    this.current('tasks', { id: next.id }, next.version);
+    const after = this.apply({ kind: 'uncomplete', id, version, next: { id: next.id, date: '', repeat_day: null }, nextVersion: next.version });
+    return this.write('tasks', findRow(after, 'tasks', { id })!);
+  }
+  async move(moves: Move[]) {
+    const rows = moves.map(m => this.current('tasks', { id: m.id }, m.version));
+    return rows.map((row, i) => this.write('tasks', { ...row, date: moves[i]!.date }));
+  }
+  async removeCategory(id: string, version: number) {
+    this.current('finance_categories', { id }, version);
+    const ids = this.state.expenses.filter(e => e.category_id === id).map(e => e.id), after = this.apply({ kind: 'removeCategory', id, version });
+    return ids.map(x => this.write('expenses', findRow(after, 'expenses', { id: x })!) as unknown as Ref);
+  }
+  async restoreCategory(category: CategoryRow, expenses: Ref[]) {
+    const rows = expenses.map(e => this.current('expenses', { id: e.id }, e.version));
+    this.write('finance_categories', category);
+    for (const row of rows) this.write('expenses', { ...row, category_id: category.id });
+  }
 
-  private current(table: Table, key: Key, version: number) {
+  private current(table: Table, key: Key, version: number): Row {
     const row = findRow(this.state, table, key);
     if (row?.version !== version) throw new ConflictError();
     return row;
   }
-  private write(table: Table, key: Key, row: object) {
-    const next = structuredClone({ ...row, version: ++this.version }) as AnyRow;
-    this.commit(put(this.state, table, key, next));
+  private write(table: Table, row: object): Row {
+    const next = structuredClone({ ...row, version: ++this.version }) as Row;
+    this.commit(put(this.state, table, keyOf(table, row), next));
     return next;
   }
+  private apply(op: Op) { this.commit(reduce(this.state, op)); return this.state; }
   private commit(s: Stored) { this.state = s; this.save(s); }
 }

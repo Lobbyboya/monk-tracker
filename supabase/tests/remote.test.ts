@@ -4,6 +4,11 @@ import { createHmac, randomUUID } from 'node:crypto';
 import { Client } from 'pg';
 import { afterAll, beforeAll, beforeEach, expect, inject, test, vi } from 'vitest';
 import { RemoteBackend } from '../../web/src/core/backend';
+import { diff } from '../../web/src/core/diff';
+import { profile } from '../../web/src/core/fixture';
+import { toLegacy, toSnapshot } from '../../web/src/core/legacy';
+import type { Snapshot } from '../../web/src/core/model';
+import { canonical } from '../../web/src/core/ops';
 import { Store } from '../../web/src/core/store';
 import { archiveHabit, createHabit, deleteHabit, editHabit, moveHabit, setCount, toggle, type HabitForm } from '../../web/src/features/habits/logic';
 
@@ -27,10 +32,15 @@ async function openStore(user: string, wrap?: typeof fetch) {
   await store.start();
   return { store, notice };
 }
-/** Texto comparável: ignora versões, ordem das chaves e ordem dos registros por dia. */
-const canonical = (value: unknown) => JSON.stringify(value, (k, v) => k === 'version' || k === 'created_at' ? undefined
-  : v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort(([x], [y]) => x < y ? -1 : 1)) : v);
-const content = (s: Store) => canonical([s.data!.habits, s.data!.habit_logs.map(canonical).sort()]);
+const content = (s: Store) => canonical([s.data!.habits, s.data!.habit_logs].map(rows => rows.map(({ version: _v, created_at: _c, ...row }: any) => canonical(row)).sort()));
+/** O perfil como a tela vê, sem a ordem em que os registros por dia chegaram. */
+const legacy = (s: Store): any => toLegacy(s.data as Snapshot);
+/** Altera uma cópia do perfil e grava a diferença, como fazem as telas. */
+function edit(store: Store, change: (db: any) => void) {
+  const base = store.data!, db = legacy(store);
+  change(db);
+  return store.dispatch(() => diff(base, toSnapshot(db).snapshot));
+}
 
 let user = '', app: Awaited<ReturnType<typeof openStore>>;
 beforeEach(async () => {
@@ -121,4 +131,74 @@ test('respostas atrasadas de uma conta fechada são ignoradas', async () => {
   await started;
   expect(change).not.toHaveBeenCalled();
   expect(cache.write).not.toHaveBeenCalled();
+});
+
+test('cada alteração das telas grava, desfaz e refaz igual ao servidor', async () => {
+  await admin.query("select set_config('request.jwt.claim.sub', $1, false)", [user]);
+  await admin.query('select public.import_profile($1, true)', [JSON.stringify(toSnapshot(profile()).snapshot)]);
+  const { store, notice } = await openStore(user);
+  expect(legacy(store)).toEqual(profile());
+  const steps: ((db: any) => void)[] = [
+    db => { db.name = 'Outro'; db.homeLayout = 'full'; },
+    db => { db.financeBudget = 900; delete db.financeBudgets['2026-12']; },
+    db => { db.financeBudgets['2026-10'] = 12.34; },
+    db => { db.moods[T] = { v: 30, note: 'ok' }; },
+    db => { delete db.moods['2026-12-24']; },
+    db => { db.wellness['2026-12-20'] = db.wellness[T]; delete db.wellness[T]; },
+    db => { db.tasks.push({ id: 'novo', title: 'x', date: T, priority: 'Média', done: false }); },
+    // Conclui uma recorrente: a sucessora nasce na mesma operação.
+    db => { Object.assign(db.tasks[1], { done: true, nextId: 'prox' }); db.tasks.push({ id: 'prox', title: db.tasks[1].title, date: '2026-03-31', priority: 'Alta', done: false, repeat: 'monthly', repeatDay: 31 }); },
+    db => { for (const t of db.tasks) if (!t.done) t.date = '2027-01-01'; },
+    db => { db.tasks.find((t: any) => t.id === 'prox').title = 'Editada'; },
+    db => { db.expenses.unshift({ id: 'x3', title: 'Café', amount: 7.5, category: 'cat-1', date: T, payment: 'Pix', note: '' }); },
+    // Exclui a categoria e move os gastos dela.
+    db => { for (const e of db.expenses) if (e.category === 'cat-1') e.category = 'other'; db.financeCategories = db.financeCategories.filter((c: any) => c.id !== 'cat-1'); },
+    db => { db.financeCategories.push({ id: 'cat-2', name: 'Pets', color: '#18a472', stripe: '#128d61', dot: '#18a472', budget: 0, system: false, light: false }); },
+    db => { db.goals.unshift({ id: 'g3', title: 'Nova', category: 'Pessoal', current: 0, total: 3, deadline: T, next: '' }); },
+    db => { db.goals.splice(1, 1); },
+    db => { db.media[1].current = 43; },
+    db => { db.entries.unshift({ id: 'e9', area: 'journal', title: 'Dia', day: T, quantity: 0, notes: '<b>' }); },
+    db => { db.events = []; }
+  ];
+  const states = [legacy(store)];
+  for (const step of steps) {
+    const expected = legacy(store);
+    step(expected);
+    await edit(store, step);
+    expect(notice.mock.calls).toEqual([]);
+    expect(legacy(store)).toEqual(expected);
+    expect(legacy((await openStore(user)).store)).toEqual(expected);
+    states.push(expected);
+  }
+  for (let round = 0; round < 2; round++) {
+    for (const expected of states.slice(0, -1).reverse()) { await store.undo(); expect(legacy(store)).toEqual(expected); }
+    for (const expected of states.slice(1)) { await store.redo(); expect(legacy(store)).toEqual(expected); }
+  }
+  expect(new Set(notice.mock.calls.flat())).toEqual(new Set(['Alteração desfeita', 'Alteração refeita']));
+  expect(legacy((await openStore(user)).store)).toEqual(states.at(-1));
+});
+
+test('alterações seguidas, antes da resposta do servidor, não conflitam entre si', async () => {
+  const { store, notice } = app;
+  await Promise.all([
+    edit(store, db => { db.tasks.push({ id: 't', title: 'a', date: T, priority: 'Alta', done: false }); }),
+    edit(store, db => { db.tasks[0].title = 'b'; }),
+    edit(store, db => { db.tasks[0].done = true; }),
+    edit(store, db => { db.moods[T] = { v: 1, note: '' }; }),
+    edit(store, db => { db.moods[T].v = 2; })
+  ]);
+  expect(notice).not.toHaveBeenCalled();
+  expect(legacy((await openStore(user)).store)).toMatchObject({ tasks: [{ title: 'b', done: true }], moods: { [T]: { v: 2 } } });
+});
+
+test('formulário aberto sobre um registro que mudou em outro aparelho não o sobrescreve', async () => {
+  await edit(app.store, db => { db.tasks.push({ id: 't', title: 'a', date: T, priority: 'Alta', done: false }); });
+  const base = app.store.data!, draft = legacy(app.store);
+  const other = await openStore(user);
+  await edit(other.store, db => { db.tasks[0].title = 'outro aparelho'; });
+  await app.store.refresh();
+  draft.tasks[0].title = 'antigo';
+  await app.store.dispatch(() => diff(base, toSnapshot(draft).snapshot));
+  expect(app.notice).toHaveBeenCalledWith(expect.stringContaining('mudou em outra aba'));
+  expect(legacy(app.store).tasks[0].title).toBe('outro aparelho');
 });

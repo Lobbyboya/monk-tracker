@@ -4,6 +4,7 @@ import type { Schedule } from '../../core/model';
 import type { Store } from '../../core/store';
 import { circle, confirmAction, h, modal } from '../../ui/dom';
 import { habitIcon, icon } from '../../ui/icons';
+import { cap, longDate, month, monthCells, moveMonth, plural, shortDate, WEEK } from './format';
 import {
   activeOn, archiveHabit, createHabit, deleteHabit, done, due, editHabit, entry, mark, moveHabit, scheduled, setCount, stats, times, toggle,
   weekCount, withLogs, type Habit, type HabitForm
@@ -11,24 +12,9 @@ import {
 
 const EMOJIS = ['💧', '📚', '💻', '🏃‍♀️', '🍵', '🧘‍♀️', '📝', '💪', '🚶', '🚴', '🏊', '😴', '🥗', '🍎', '💊', '🦷', '🧴', '🧹', '🌱', '🐶', '🎸', '🎨', '🗣️', '🧠', '🙏', '💰', '📵', '☀️'];
 export const COLORS = [['#5fb883', 'Verde'], ['#9685eb', 'Lilás'], ['#69bfc5', 'Ciano'], ['#f490b1', 'Rosa'], ['#ee8848', 'Laranja'], ['#dcaa2f', 'Dourado'], ['#2fae9b', 'Turquesa'], ['#2f7cf6', 'Azul'], ['#e0525f', 'Vermelho']] as const;
-const MONTHS = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
-const WEEK = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
 const WEEKDAYS = ['Domingo', 'Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado'];
 const FROM_MONDAY = [1, 2, 3, 4, 5, 6, 0];
 
-const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
-const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
-const month = (iso: string) => MONTHS[+iso.slice(5, 7) - 1]!;
-const shortDate = (iso: string) => `${+iso.slice(8)} ${month(iso).slice(0, 3)}`;
-const longDate = (iso: string, t: string) => iso === t ? 'Hoje' : iso === shift(t, -1) ? 'Ontem'
-  : `${cap(WEEK[weekday(iso)]!)}, ${+iso.slice(8)} de ${month(iso)}`;
-const moveMonth = (ym: string, step: number) => shift(ym + (step > 0 ? '-28' : '-01'), step > 0 ? 4 : -1).slice(0, 7);
-
-/** Células do mês começando no domingo; null fora do mês. */
-function monthCells(ym: string): (string | null)[] {
-  const first = ym + '-01', days = +shift(moveMonth(ym, 1) + '-01', -1).slice(8), lead = weekday(first);
-  return Array.from({ length: Math.ceil((lead + days) / 7) * 7 }, (_, i) => i < lead || i >= lead + days ? null : shift(first, i - lead));
-}
 function describe(habit: Habit): string {
   const s = habit.schedule;
   if (s?.type === 'weekly') return `${s.times}x por semana`;
@@ -44,7 +30,29 @@ export class HabitsPage {
   private showArchived = false;
   private readonly = false;
 
-  constructor(private store: Store, private render: () => void) {}
+  constructor(private store: Store, private render: () => void, private open: () => void) {}
+
+  private dueToday() { const t = today(); return withLogs(this.store.data!).filter(x => !x.archived && due(x, t)); }
+  /** Quantos faltam hoje. */
+  remaining() { return this.dueToday().filter(x => !done(x, today())).length; }
+
+  /** Cartão do painel inicial, com até sete hábitos de hoje. */
+  card(): HTMLElement {
+    const t = today(), list = this.dueToday(), extra = list.length - 7;
+    this.readonly = !this.store.online;
+    return h('section', { class: 'card hab-card', 'aria-label': 'Hábitos de hoje' },
+      h('header', { class: 'hab-card-head' }, h('h2', null, 'Hábitos'), h('span', null, `${list.filter(x => done(x, t)).length}/${list.length} hoje`),
+        h('button', { type: 'button', 'data-key': 'open-habits', onclick: () => { this.date = this.month = null; this.open(); } }, extra > 0 ? `Ver mais ${extra}` : 'Ver tudo', h('i', { 'aria-hidden': 'true' }, '→'))),
+      h('div', { class: 'hab-card-grid' }, list.slice(0, 7).map(x => this.toggle(x, t)),
+        h('button', { type: 'button', class: 'hab-new', 'data-key': 'new', 'aria-label': 'Novo hábito', title: 'Novo hábito', disabled: this.readonly, onclick: () => this.form() }, icon('plus'))));
+  }
+  private toggle(habit: Habit, day: string) {
+    const e = entry(habit, day), ok = e.n >= e.g, status = e.g > 1 ? `${e.n} de ${e.g}${habit.unit ? ` ${habit.unit}` : ''}` : ok ? 'feito' : 'pendente';
+    return h('button', {
+      type: 'button', class: 'hab-toggle', 'data-key': `toggle:${habit.id}`, 'aria-pressed': String(ok), 'aria-label': `${habit.name}: ${status}`,
+      title: `${habit.name} · ${status}`, disabled: this.readonly, onclick: () => this.count(habit, day, toggle)
+    }, this.ring(habit, day));
+  }
 
   draw(): HTMLElement {
     const t = today(), day = this.date ?? t, all = withLogs(this.store.data!), visible = all.filter(x => !x.archived);
@@ -115,10 +123,7 @@ export class HabitsPage {
       onclick: () => void this.store.dispatch(x => moveHabit(x, habit.id, step))
     }, icon(`chevron-${dir}`, 14));
     return h('li', { class: `hab-row${selected ? ' is-selected' : ''}` },
-      h('button', {
-        type: 'button', class: 'hab-toggle', 'data-key': `toggle:${habit.id}`, 'aria-pressed': String(ok), 'aria-label': `${habit.name}: ${status}`,
-        title: `${habit.name} · ${status}`, disabled: this.readonly, onclick: () => this.count(habit, day, toggle)
-      }, this.ring(habit, day)),
+      this.toggle(habit, day),
       h('button', { type: 'button', class: 'hab-row-main', 'data-key': `select:${habit.id}`, 'aria-label': `Ver histórico de ${habit.name}`, onclick: () => this.select(habit.id) },
         h('b', null, habit.name), h('span', null, parts.join(' · '))),
       e.g > 1 && h('div', { class: 'hab-stepper' },

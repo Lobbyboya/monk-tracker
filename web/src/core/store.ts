@@ -1,7 +1,7 @@
 /* Estado de um perfil: leitura com cache, gravação em fila e desfazer por operação. */
 import { ConflictError, OfflineError, type Backend } from './backend';
-import type { HabitLogRow, HabitRow } from './model';
-import { findRow, keyOf, put, reduce, type AnyRow, type Key, type Op, type Stored, type Table, type Versioned } from './ops';
+import type { CategoryRow, HabitRow } from './model';
+import { canonical, COLLECTIONS, content, findRow, keyOf, put, reduce, rowsOf, type Key, type Op, type Row, type Stored, type Table, type Versioned } from './ops';
 
 export interface Cache { read(): Promise<Stored | null>; write(s: Stored): Promise<void> }
 /** Monta a operação a partir do estado atual; null quando não há nada a fazer. */
@@ -13,7 +13,8 @@ const CONFLICT = 'Isto mudou em outra aba ou aparelho. Os dados foram atualizado
 export class Store {
   /** null = nada carregado ainda. */
   private confirmed: Stored | null = null;
-  private pending: Make[] = [];
+  private pending: Op[] = [];
+  private view: { from: Stored | null; pending: Op[]; data: Stored | null } | null = null;
   private undos: Op[] = [];
   private redos: Op[] = [];
   private queue: Promise<void> = Promise.resolve();
@@ -34,10 +35,10 @@ export class Store {
 
   /** O que a tela mostra: o confirmado mais as gravações em andamento. */
   get data(): Stored | null {
-    return this.confirmed && this.pending.reduce((s, make) => {
-      const op = make(s);
-      return op ? reduce(s, op) : s;
-    }, this.confirmed);
+    if (this.view?.from !== this.confirmed || this.view.pending !== this.pending) {
+      this.view = { from: this.confirmed, pending: this.pending, data: this.confirmed && this.pending.reduce(reduce, this.confirmed) };
+    }
+    return this.view.data;
   }
   get canUndo() { return this.undos.length > 0; }
   get canRedo() { return this.redos.length > 0; }
@@ -50,19 +51,23 @@ export class Store {
 
   dispatch(make: Make): Promise<void> {
     if (!this.confirmed) return Promise.resolve();
-    if (!this.online) { this.events.notice('Sem internet: os dados estão somente para leitura.'); return Promise.resolve(); }
-    this.pending.push(make);
+    if (!this.online) {
+      this.events.notice('Sem internet: os dados estão somente para leitura.');
+      this.events.change();
+      return Promise.resolve();
+    }
+    const op = make(this.data!);
+    if (!op) return Promise.resolve();
+    this.pending = [...this.pending, op];
     this.events.change();
     return this.enqueue(async () => {
       try {
         this.requireOnline();
-        const op = make(this.confirmed!);
-        if (!op) return;
         this.push(this.undos, await this.execute(op));
         this.redos = [];
         this.events.saved?.();
       } finally {
-        this.pending.splice(this.pending.indexOf(make), 1);
+        this.pending = this.pending.filter(o => o !== op);
       }
     });
   }
@@ -118,7 +123,8 @@ export class Store {
     try {
       const loaded = await this.backend.load();
       if (this.disposed) return;
-      this.confirmed = loaded;
+      // Sem novidades, mantém o mesmo objeto: a tela não precisa ser redesenhada.
+      if (canonical(loaded) !== canonical(this.confirmed)) this.confirmed = loaded;
       this.online = true;
       this.error = null;
     } catch (error) {
@@ -129,49 +135,79 @@ export class Store {
 
   /** Grava e devolve a operação inversa, já com as versões novas. */
   private async execute(op: Op): Promise<Op> {
-    const before = this.confirmed!;
+    const before = this.confirmed!, api = this.backend;
     switch (op.kind) {
       case 'insert': {
-        const key = keyOf(op.table, op.row);
-        const row = await this.backend.insert(op.table, op.row);
+        const key = keyOf(op.table, op.row), row = await api.insert(op.table, op.row);
         this.confirmed = put(before, op.table, key, row);
-        if (op.was !== undefined) this.remap(op.table, key, op.was, row.version);
+        this.passed(op.table, key, op.was ?? 0, row.version);
         return { kind: 'delete', table: op.table, key, version: row.version };
       }
       case 'update': {
-        const old = findRow(before, op.table, op.key);
-        if (!old) throw new ConflictError();
-        const row = await this.backend.update(op.table, op.key, op.version, op.patch);
+        const old = this.require(op.table, op.key), version = this.latest(op.table, op.key, op.version);
+        const row = await api.update(op.table, op.key, version, op.patch);
         this.confirmed = put(before, op.table, op.key, row);
-        this.remap(op.table, op.key, op.version, row.version);
-        const patch = Object.fromEntries(Object.keys(op.patch).map(k => [k, old[k as keyof AnyRow]]));
-        return { ...op, version: row.version, patch } as Op;
+        this.passed(op.table, op.key, version, row.version);
+        return { ...op, version: row.version, patch: Object.fromEntries(Object.keys(op.patch).map(k => [k, old[k]])) };
       }
       case 'delete': {
-        const old = findRow(before, op.table, op.key);
-        if (!old) throw new ConflictError();
-        await this.backend.remove(op.table, op.key, op.version);
+        const old = this.require(op.table, op.key), version = this.latest(op.table, op.key, op.version);
+        await api.remove(op.table, op.key, version);
         this.confirmed = put(before, op.table, op.key, null);
         if (op.table === 'habits') {
-          return { kind: 'restore', habit: old as Versioned<HabitRow>, logs: before.habit_logs.filter(l => l.habit_id === op.key.id) };
+          return { kind: 'restore', habit: old as unknown as Versioned<HabitRow>, logs: before.habit_logs.filter(l => l.habit_id === op.key.id) };
         }
-        const { version, ...row } = old as Versioned<HabitLogRow>;
-        return { kind: 'insert', table: 'habit_logs', row, was: version };
+        const { version: _v, created_at: _c, ...row } = old;
+        return { kind: 'insert', table: op.table, row, was: version };
       }
       case 'restore': {
-        await this.backend.restore(op.habit, op.logs);
-        const after = this.confirmed = await this.backend.load();
-        const habit = after.habits.find(h => h.id === op.habit.id);
-        if (!habit) throw new ConflictError();
-        this.follow('habits', [op.habit], after);
-        this.follow('habit_logs', op.logs, after);
-        return { kind: 'delete', table: 'habits', key: { id: habit.id }, version: habit.version };
+        await api.restore(op.habit, op.logs);
+        await this.reload(reduce(before, op));
+        return { kind: 'delete', table: 'habits', key: { id: op.habit.id }, version: this.require('habits', { id: op.habit.id }).version };
       }
       case 'reorder': {
-        await this.backend.reorder(op.ids);
-        const after = this.confirmed = await this.backend.load();
-        this.follow('habits', before.habits, after);
+        await api.reorder(op.ids);
+        await this.reload(before);
         return { kind: 'reorder', ids: before.habits.map(h => h.id) };
+      }
+      case 'complete': {
+        const key = { id: op.id }, version = this.latest('tasks', key, op.version), { task, next } = await api.complete(op.id, version, op.next);
+        this.confirmed = put(before, 'tasks', key, task);
+        this.passed('tasks', key, version, task.version);
+        if (!next) return { kind: 'update', table: 'tasks', key, version: task.version, patch: { done: false } };
+        this.confirmed = put(this.confirmed, 'tasks', { id: op.next.id }, next);
+        this.passed('tasks', { id: op.next.id }, op.was ?? 0, next.version);
+        return { kind: 'uncomplete', id: op.id, version: task.version, next: op.next, nextVersion: next.version };
+      }
+      case 'uncomplete': {
+        const key = { id: op.id }, nextKey = { id: op.next.id };
+        const version = this.latest('tasks', key, op.version), nextVersion = this.latest('tasks', nextKey, op.nextVersion);
+        const task = await api.uncomplete(op.id, version, { id: op.next.id, version: nextVersion });
+        this.confirmed = put(put(before, 'tasks', nextKey, null), 'tasks', key, task);
+        this.passed('tasks', key, version, task.version);
+        return { kind: 'complete', id: op.id, version: task.version, next: op.next, was: nextVersion };
+      }
+      case 'move': {
+        const moves = op.moves.map(m => ({ ...m, version: this.latest('tasks', { id: m.id }, m.version) })), rows = await api.move(moves);
+        const back = moves.map(m => {
+          const key = { id: m.id }, row = rows.find(r => r.id === m.id)!, old = this.require('tasks', key);
+          this.confirmed = put(this.confirmed!, 'tasks', key, row);
+          this.passed('tasks', key, m.version, row.version);
+          return { id: m.id, version: row.version, date: String(old.date) };
+        });
+        return { kind: 'move', moves: back };
+      }
+      case 'removeCategory': {
+        const key = { id: op.id }, category = this.require('finance_categories', key) as unknown as Versioned<CategoryRow>;
+        const expenses = await api.removeCategory(op.id, this.latest('finance_categories', key, op.version));
+        await this.reload(reduce(before, op));
+        return { kind: 'restoreCategory', category, expenses };
+      }
+      case 'restoreCategory': {
+        const expenses = op.expenses.map(e => ({ id: e.id, version: this.latest('expenses', { id: e.id }, e.version) }));
+        await api.restoreCategory(op.category, expenses);
+        await this.reload(reduce(before, op));
+        return { kind: 'removeCategory', id: op.category.id, version: this.require('finance_categories', { id: op.category.id }).version };
       }
       case 'batch': {
         const inverses: Op[] = [];
@@ -180,20 +216,30 @@ export class Store {
       }
     }
   }
+  private require(table: Table, key: Key): Row {
+    const row = findRow(this.confirmed!, table, key);
+    if (!row) throw new ConflictError();
+    return row;
+  }
 
-  /** Depois de reordenar ou restaurar: acompanha a versão nova só do que não mudou de conteúdo. */
-  private follow(table: Table, rows: AnyRow[], after: Stored) {
-    const content = ({ version: _v, position: _p, created_at: _c, ...rest }: any) => JSON.stringify(Object.entries(rest).sort(([a], [b]) => a < b ? -1 : 1));
-    for (const old of rows) {
-      const key = keyOf(table, old), now = findRow(after, table, key);
-      if (now && now.version !== old.version && content(now) === content(old)) this.remap(table, key, old.version, now.version);
+  /** Funções do banco que não devolvem as linhas: relê e acompanha a versão nova só do que ficou como o esperado. */
+  private async reload(expected: Stored) {
+    const after = this.confirmed = await this.backend.load();
+    for (const table of COLLECTIONS) {
+      const now = new Map(rowsOf(after, table).map(r => [canonical(keyOf(table, r)), r]));
+      for (const old of rowsOf(expected, table)) {
+        const key = keyOf(table, old), row = now.get(canonical(key));
+        if (row && row.version !== old.version && content(row) === content(old)) this.passed(table, key, old.version, row.version);
+      }
     }
   }
-  /** Mudanças desta aba não invalidam o histórico dela; as de outros aparelhos, sim. */
-  private remap(table: Table, key: Key, from: number, to: number) {
-    const same = (a: Key) => JSON.stringify(a) === JSON.stringify(key);
-    const visit = (op: Op): Op => op.kind === 'batch' ? { ...op, ops: op.ops.map(visit) }
-      : (op.kind === 'update' || op.kind === 'delete') && op.table === table && op.version === from && same(op.key) ? { ...op, version: to } : op;
-    for (const stack of [this.undos, this.redos]) stack.forEach((op, i) => { stack[i] = visit(op); });
+
+  /* Mudanças desta aba não invalidam o que ela já tinha descrito (fila, histórico, formulário aberto).
+     As de outros aparelhos não passam por aqui, e o banco recusa a versão antiga. */
+  private trail = new Map<string, number>();
+  private passed(table: Table, key: Key, from: number, to: number) { this.trail.set(`${table}${canonical(key)}${from}`, to); }
+  private latest(table: Table, key: Key, version: number): number {
+    for (let next; (next = this.trail.get(`${table}${canonical(key)}${version}`)) !== undefined;) version = next;
+    return version;
   }
 }

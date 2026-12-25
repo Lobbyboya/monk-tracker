@@ -1,7 +1,7 @@
 /* Regras dos hábitos, sem tela nem rede. `t` é sempre a data de hoje. */
 import { shift, weekday } from '../../core/dates';
 import type { HabitLogRow, HabitRow } from '../../core/model';
-import { findRow, type Op, type Stored } from '../../core/ops';
+import { lastPosition, type Op, type Stored } from '../../core/ops';
 
 export interface Habit extends HabitRow { version: number; log: Map<string, HabitLogRow & { version: number }> }
 export interface Stats { current: number; best: number; rate: number; total: number }
@@ -82,7 +82,7 @@ export const stats = (h: Habit, t: string): Stats => times(h) ? weekStats(h, t) 
 
 /* ---------- operações ---------- */
 
-const habitOf = (s: Stored, id: string) => findRow(s, 'habits', { id }) as Habit | undefined;
+const habitOf = (s: Stored, id: string) => s.habits.find(h => h.id === id);
 const logOf = (s: Stored, id: string, day: string) => s.habit_logs.find(l => l.habit_id === id && l.day === day);
 
 /** Define a quantidade de um dia a partir da atual; zero apaga o registro. */
@@ -105,7 +105,7 @@ export type HabitForm = Pick<HabitRow, 'name' | 'emoji' | 'color' | 'target' | '
 
 export const createHabit = (s: Stored, id: string, t: string, form: HabitForm): Op => ({
   kind: 'insert', table: 'habits',
-  row: { ...form, id, position: Math.max(-1, ...s.habits.map(h => h.position)) + 1, created: t, archived: null, extra: {} }
+  row: { ...form, id, position: lastPosition(s.habits) + 1, created: t, archived: null, extra: {} } satisfies HabitRow
 });
 
 export function editHabit(s: Stored, id: string, t: string, form: HabitForm): Op | null {

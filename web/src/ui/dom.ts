@@ -24,14 +24,29 @@ export function circle(className: string, dash?: string): SVGElement {
   return el;
 }
 
-/** Troca o conteúdo e devolve o foco ao controle equivalente, marcado com data-key. */
+export function fromHtml(html: string): DocumentFragment {
+  const template = document.createElement('template');
+  template.innerHTML = html;
+  return template.content;
+}
+
+/** Seletor do controle equivalente depois de redesenhar: data-key, ou todos os data-* dele. */
+function signature(el: Element | null): string | null {
+  const attributes = [...el?.attributes ?? []].filter(a => a.name.startsWith('data-'));
+  const own = attributes.filter(a => a.name === 'data-key'), used = own.length ? own : attributes;
+  return used.length ? used.map(a => `[${a.name}="${CSS.escape(a.value)}"]`).join('') : null;
+}
+/** Troca o conteúdo sem perder o foco nem a posição do cursor. */
 export function redraw(root: Element, ...content: Node[]) {
-  const key = root.contains(document.activeElement) ? document.activeElement?.getAttribute('data-key') : null;
+  const active = root.contains(document.activeElement) ? document.activeElement : null, selector = signature(active);
+  const caret = active instanceof HTMLTextAreaElement || active instanceof HTMLInputElement && active.type === 'search' ? [active.selectionStart, active.selectionEnd] as const : null;
   root.replaceChildren(...content);
-  if (!key) return;
-  const find = (k: string) => root.querySelector<HTMLElement>(`[data-key="${CSS.escape(k)}"]:not(:disabled)`);
+  if (!selector) return;
+  const find = (s: string) => root.querySelector<HTMLInputElement>(`${s}:not(:disabled)`);
   // Na ponta da lista a seta usada fica desativada: o foco passa para a outra.
-  (find(key) ?? find(key.replace(/^(up|down):/, (_, d) => d === 'up' ? 'down:' : 'up:')))?.focus({ preventScroll: true });
+  const target = find(selector) ?? find(selector.replace(/"(up|down)\\:/, (_, d) => `"${d === 'up' ? 'down' : 'up'}\\:`));
+  target?.focus({ preventScroll: true });
+  if (caret) target?.setSelectionRange(caret[0], caret[1]);
 }
 
 let noticeTimer = 0;
@@ -45,7 +60,26 @@ export function notice(message: string) {
 
 const dialog = () => document.querySelector('dialog')!;
 export const modalOpen = () => dialog().open;
-export const closeModal = () => dialog().close();
+/* O evento close do navegador só chega no próximo quadro, o que pode demorar em abas ocultas.
+   Quem depende do fechamento é avisado logo depois do código que fechou o formulário. */
+const waiting = new Set<() => void>();
+let listening = false;
+function closed() {
+  if (dialog().open) return;
+  const run = [...waiting];
+  waiting.clear();
+  for (const callback of run) callback();
+}
+/** Chama uma vez, quando não houver mais formulário aberto. */
+export function afterModal(callback: () => void) {
+  waiting.add(callback);
+  // Esc fecha sem passar por closeModal.
+  if (!listening) { listening = true; dialog().addEventListener('close', closed); }
+}
+export function closeModal() {
+  dialog().close();
+  queueMicrotask(closed);
+}
 
 export function modal(title: string, fields: Node[], onSubmit: (data: { [name: string]: string }) => void, label = 'Salvar', danger = false): HTMLFormElement {
   const box = dialog();
@@ -53,11 +87,12 @@ export function modal(title: string, fields: Node[], onSubmit: (data: { [name: s
   const form = h('form', {
     onsubmit: (event: SubmitEvent) => {
       event.preventDefault();
-      for (const input of form.querySelectorAll<HTMLInputElement>('input[type=text]')) input.value = input.value.trim();
+      for (const input of form.querySelectorAll<HTMLInputElement>('input[type=text], input:not([type]), textarea')) input.value = input.value.trim();
       if (!form.reportValidity()) return;
       const data = Object.fromEntries([...new FormData(form)].map(([k, v]) => [k, String(v)]));
       box.close();
       onSubmit(data);
+      queueMicrotask(closed);
     }
   },
     h('div', { class: 'dialog-title' }, h('h2', { id: 'modal-title' }, title),
