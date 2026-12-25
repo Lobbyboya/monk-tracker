@@ -2,6 +2,7 @@
 import { db, esc, habits, icon, isDemo, today } from '../../core/app';
 import { fromHtml } from '../../ui/dom';
 import { sampleAvatar } from '../../ui/icons';
+import { Activity } from '../activity/activity';
 import { Finance } from '../finance/finance';
 import { Focus } from '../focus/focus';
 import { Mood } from '../habits/mood';
@@ -41,8 +42,8 @@ const HABITS = '<div data-slot="habits"></div>';
 const overview = mood => `${startCard()}<div class="overview">${summary()}<div class="actions">${HABITS}${quickActions()}</div>${mood ? Mood.card() : ''}</div>`;
 const layouts = {
   full: () => `${overview(true)}<div class="dashboard"><aside>${Finance.card()}${Focus.mediaCard()}</aside>
-    <div class="wide">${Planner.tasksCard()}<div class="pair">${Focus.goalsCard()}${Planner.agendaCard()}</div></div></div>`,
-  focus: () => `${overview(false)}<div class="day-grid">${Planner.tasksCard()}${Planner.agendaCard()}</div>`
+    <div class="wide">${Planner.tasksCard()}<div class="pair">${Focus.goalsCard()}${Planner.agendaCard()}</div></div></div>${Activity.section()}`,
+  focus: () => `${overview(false)}<div class="day-grid">${Planner.tasksCard()}${Planner.agendaCard()}</div>${Activity.section()}`
 };
 export function home() {
   const page = fromHtml(layouts[db.homeLayout === 'focus' ? 'focus' : 'full']());

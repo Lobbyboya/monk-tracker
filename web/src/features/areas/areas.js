@@ -1,5 +1,6 @@
 /* Seções que compartilham o registro por data, saúde e ajustes. Todo texto do usuário passa por esc(). */
 import { confirmAction, db, esc, icon, isDemo, modal, notice, route, save, today, uid } from '../../core/app';
+import { Activity } from '../activity/activity';
 import { menu } from '../home/menu';
 
 const areaTypes = {
@@ -19,6 +20,7 @@ export function preferences() {
         <button data-layout="focus" aria-pressed="${db.homeLayout === 'focus'}">${icon('compass', 14)} Foco</button>
       </div>
     </div>
+    ${Activity.settings()}
     ${row('Atalhos de teclado', 'Pressione ? para consultar os atalhos.', 'shortcuts', 'Ver atalhos')}
     <div class="setting"><div><h3>Importar</h3><p>Traga tarefas, gastos e livros de um arquivo.</p></div><div class="connect-group">
       <button class="secondary" data-do="import-ticktick">TickTick</button><button class="secondary" data-do="import-bank">Extrato do banco</button>

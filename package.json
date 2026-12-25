@@ -7,6 +7,8 @@
     "dev": "vite",
     "build:web": "vite build",
     "build:ext": "vite build --mode extension",
+    "sync:tokens": "node tools/sync-tokens.mjs",
+    "sync:tokens:serve": "node tools/sync-tokens.mjs --serve",
     "typecheck": "tsc --noEmit",
     "test": "vitest run"
   },
