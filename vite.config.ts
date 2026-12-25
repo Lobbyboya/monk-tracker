@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { defineConfig, loadEnv, type Plugin } from 'vite';
+import { darkMode } from './tools/dark';
 
 /** Junta à página o manifest, o ícone e o script de segundo plano da extensão. */
 function extension(supabaseUrl: string | undefined): Plugin {
@@ -22,7 +23,10 @@ export default defineConfig(({ mode }) => {
     root: 'web',
     base: ext ? './' : '/',
     plugins: ext ? [extension(loadEnv(mode, 'web').VITE_SUPABASE_URL)] : [],
+    css: { postcss: { plugins: [darkMode as never] } },
     build: {
+      // Navegadores com light-dark(), usado no modo escuro.
+      cssTarget: ['chrome123', 'firefox120', 'safari17.5'],
       outDir: ext ? '../dist/extension' : '../dist/web',
       emptyOutDir: true,
       rolldownOptions: { input: ['web/index.html', 'web/callback.html'] }

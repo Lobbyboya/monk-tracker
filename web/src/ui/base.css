@@ -186,3 +186,13 @@ kbd { min-width:36px; padding:3px 8px; border:1px solid #dedfe3; border-radius:8
 .start-question { padding:12px 14px; border-radius:14px; background:#f1f6fc; font-weight:600 }
 main:not(.details) { padding-top:14px }
 .nowrap { white-space:nowrap }
+
+/* Modo escuro: as outras cores são geradas por tools/dark.ts */
+:root { color-scheme:light }
+:root[data-theme=dark] { color-scheme:dark; background:#0f1013 }
+[data-theme=dark] body { background:#0f1013 }
+[data-theme=dark] body>header { background:#0f1013 }
+[data-theme=dark] .hab-cell.is-done { color:#111216 }
+[data-theme=dark] .fx-meta strong { color:color-mix(in oklch,var(--fx-accent),white 40%) }
+/* Já são escuros ou coloridos: usam sempre as cores originais. */
+.card.hab-mood,.hab-bar,.connect-mark,.fx-art { color-scheme:light }

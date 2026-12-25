@@ -21,6 +21,7 @@ import { Planner } from './features/planner/planner';
 import { searchBar } from './features/search/search';
 import { afterModal, closeModal, fromHtml, h, modal, modalOpen, notice, redraw } from './ui/dom';
 import { icon, type Glyph } from './ui/icons';
+import { isDark, onThemeChange, toggleTheme } from './ui/theme';
 
 const DEMO = 'monk:demo-2', MODE = 'monk:mode', USER = 'monk:user';
 const header = document.querySelector('header')!, main = document.querySelector('main')!;
@@ -71,6 +72,7 @@ function drawHeader(store: Store) {
     app.isDemo ? badge('Demonstração') : !store.online ? badge('Sem internet · só leitura', true) : store.error ? badge('Dados desatualizados', true) : null,
     tool('undo', 'Desfazer', 'undo', store.canUndo && store.online, () => void store.undo()),
     tool('redo', 'Refazer', 'redo', store.canRedo && store.online, () => void store.redo()),
+    tool('theme', isDark() ? 'Usar modo claro' : 'Usar modo escuro', isDark() ? 'sun' : 'moon', true, () => { toggleTheme(); drawHeader(store); }),
     tool('sections', 'Todas as seções', 'layout-grid', true, sections, 'nav-all')
   ].filter(x => x !== null));
 }
@@ -238,6 +240,7 @@ header.addEventListener('wheel', event => {
 
 const refresh = () => { if (session?.user) void session.store.refresh(); };
 window.addEventListener('focus', refresh);
+onThemeChange(() => { if (session?.store.data && app.db) drawHeader(session.store); });
 window.addEventListener('online', refresh);
 let day = today();
 setInterval(() => {
