@@ -1,0 +1,119 @@
+/* Hábitos. Tudo sob o prefixo hab-. */
+:is(.hab-page, .hab-form),
+:is(.hab-page, .hab-form) * { box-sizing: border-box; }
+.hab-page :is(h1, h2, h3, p, ul) { margin: 0; padding: 0; }
+.hab-page i { font-style: normal; }
+:is(.hab-page, .hab-form) :is(button, [role="slider"]):focus-visible { outline: 2px solid #2f7cf6; outline-offset: 2px; }
+.hab-page button:disabled { opacity: .35; cursor: default; }
+.hab-emoji, .hab-pick-emoji button {
+  font-family: "Noto Color Emoji", "Apple Color Emoji", "Segoe UI Emoji", Manrope, sans-serif; line-height: 1; }
+
+
+.hab-toggle { display: block; flex: none; width: 55px; max-width: 100%; padding: 0; border-radius: 50%; cursor: pointer; }
+.hab-ring { position: relative; display: grid; place-items: center; width: 100%; aspect-ratio: 1; transition: transform .15s; }
+.hab-toggle:hover .hab-ring { transform: scale(1.04); }
+.hab-toggle:active .hab-ring { transform: scale(.96); }
+.hab-ring > svg { position: absolute; inset: 0; width: 100%; height: 100%; transform: rotate(-90deg); }
+.hab-ring > svg circle { fill: none; stroke: var(--hab-c); stroke-width: 6; }
+.hab-track { opacity: .36; }
+.is-done > svg .hab-track { opacity: 1; }
+.hab-arc { opacity: .5; stroke-linecap: round; }
+.hab-emoji { font-size: 22px; }
+.hab-ring .hab-emoji { position: relative; display:grid; place-items:center }
+.hab-ring .hab-emoji:not(:has(svg)) { filter: drop-shadow(.6px 0 0 #222) drop-shadow(-.6px 0 0 #222) drop-shadow(0 .6px 0 #222) drop-shadow(0 -.6px 0 #222); }
+.hab-check { position: absolute; right: -3px; bottom: -3px; display: grid; place-items: center; width: 20px; height: 20px; border: 2px solid #fff; border-radius: 50%; background: var(--hab-c); color: #fff; }
+.hab-check svg { display: block; stroke-width: 3; }
+
+/* Telas */
+.hab-page { container-type: inline-size; display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; width: 100%; color: #17181b; }
+.hab-page-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
+.hab-page h1 { font-size: 30px; font-weight: 700; letter-spacing: -1px; line-height: 1.2; }
+.hab-page-head p { margin-top: 2px; font-size: 14px; color: #686b72; }
+.hab-page .primary { display: inline-flex; align-items: center; gap: 6px; }
+.hab-page .round { display: grid; place-items: center; flex: none; }
+.card.hab-panel { min-width: 0; height: auto; padding: 20px; }
+.hab-cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; gap: 18px; }
+.hab-stack { display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; }
+.hab-panel-head { display: flex; align-items: center; gap: 8px; min-height: 32px; margin-bottom: 12px; }
+.hab-panel-head :is(h2, h3) { flex: 1; min-width: 0; overflow-wrap: anywhere; font-size: 16px; font-weight: 600; letter-spacing: -.3px; }
+.hab-panel-head h3 { font-size: 14px; }
+.hab-nav { display: flex; gap: 6px; }
+.hab-link { padding: 6px 0; font-size: 13px; font-weight: 600; color: #1769e0; cursor: pointer; }
+.hab-link:hover { text-decoration: underline; }
+.hab-link.is-danger { color: #c22f48; }
+.hab-hint { font-size: 12px; color: #686b72; }
+.hab-page p.hab-hint { margin-top: 12px; }
+.hab-empty h2 { font-size: 17px; font-weight: 600; }
+.hab-empty p { margin-top: 4px; font-size: 14px; color: #686b72; }
+
+.card.hab-week { display: flex; align-items: center; gap: 10px; padding: 12px 16px; }
+.hab-days { flex: 1; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
+.hab-day { display: grid; justify-items: center; gap: 3px; min-width: 0; padding: 9px 4px; border: 1px solid transparent; border-radius: 16px; cursor: pointer; }
+.hab-day:not(:disabled):hover { background: #f4f5f6; }
+.hab-day.is-selected { border-color: #d3d5d9; background: #fff; box-shadow: 0 2px 8px rgba(20, 22, 28, .07); }
+.hab-day span { font-size: 11px; color: #686b72; }
+.hab-day b { font-size: 16px; font-weight: 600; }
+.hab-day i { width: 28px; max-width: 80%; height: 4px; overflow: hidden; border-radius: 2px; background: #e6e7ea; }
+.hab-day em { display: block; height: 100%; border-radius: 2px; background: #2fae9b; }
+
+.hab-list { list-style: none; }
+.hab-page .hab-list { margin: 0 -8px; }
+.hab-row { display: flex; align-items: center; gap: 12px; padding: 8px; border-radius: 16px; }
+.hab-row.is-selected { background: #f4f5f6; }
+.hab-row.is-selected .hab-check { border-color: #f4f5f6; }
+.hab-row .hab-toggle { width: 46px; }
+.hab-row .hab-emoji { font-size: 18px; }
+.hab-row .hab-emoji svg { width: 21px; height: 21px; }
+.hab-row .hab-check { width: 18px; height: 18px; }
+.hab-row-main { flex: 1; display: grid; gap: 2px; min-width: 0; padding: 6px 0; text-align: left; cursor: pointer; }
+.hab-row-main b { color: #17181b; overflow-wrap: anywhere; font-size: 14px; font-weight: 600; }
+.hab-row-main span { font-size: 12px; color: #686b72; }
+.hab-stepper { display: flex; gap: 6px; }
+.hab-order { display: grid; flex: none; gap: 2px; }
+.hab-order button { display: grid; place-items: center; width: 24px; height: 22px; padding: 0; border-radius: 8px; color: #686b72; cursor: pointer; }
+.hab-order button:not(:disabled):hover { background: #e9eaed; color: #17181b; }
+.hab-archived h2 { margin-top: 12px; font-size: 16px; font-weight: 600; letter-spacing: -.3px; }
+.hab-page .hab-about { margin: -6px 0 14px; font-size: 12px; color: #686b72; }
+.hab-cell.is-off-day { background: none; font-weight: 500; color: #9a9da4; }
+
+.hab-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-bottom: 18px; }
+.hab-stat b { display: block; font-size: 22px; font-weight: 700; letter-spacing: -.6px; }
+.hab-stat span { font-size: 11.5px; line-height: 1.3; color: #686b72; }
+.hab-calendar { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; justify-items: center; }
+.hab-dow { font-size: 11px; color: #686b72; }
+.hab-cell { position: relative; display: grid; place-items: center; width: 100%; max-width: 38px; aspect-ratio: 1; padding: 0; border-radius: 50%; background: #f1f2f4; font-size: 12px; font-weight: 600; color: #55585f; cursor: pointer; isolation: isolate; }
+.hab-cell:not(:disabled):hover { box-shadow: 0 0 0 2px #d3d5d9; }
+.hab-cell.is-today { box-shadow: 0 0 0 1.5px #17181b; }
+.hab-cell:is(.is-done, .is-partial)::before { content: ""; position: absolute; inset: 0; z-index: -1; border-radius: 50%; background: var(--hab-c); opacity: .3; }
+.hab-cell.is-done::before { opacity: 1; }
+.hab-cell.is-done { color: #17181b; }
+
+.hab-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin-top: 12px; }
+
+@container (max-width: 760px) { .hab-cols { grid-template-columns: minmax(0, 1fr); } }
+@container (max-width: 420px) {
+  .hab-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .card.hab-week { gap: 2px; padding: 10px 6px; }
+  .hab-days { gap: 0; }
+  .hab-day { padding: 9px 0; }
+  .hab-day b { font-size: 14px; }
+}
+
+/* Formulário */
+.hab-form { display: grid; gap: 16px; }
+.hab-form [hidden] { display: none; }
+.hab-pick-days button { flex: 1; min-width: 40px; padding: 8px 0; border: 1.5px solid #e7e8eb; border-radius: 12px; font-size: 12px; font-weight: 600; color: #55585f; cursor: pointer; }
+.hab-pick-days [aria-pressed="true"] { border-color: #17181b; background: #17181b; color: #fff; }
+.hab-field { display: grid; gap: 8px; }
+.hab-field > span { font-size: 13px; font-weight: 600; }
+.hab-form-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr); gap: 12px; }
+.hab-form input { width: 100%; min-width: 0; }
+.hab-picks { display: flex; flex-wrap: wrap; gap: 4px; }
+.hab-pick-emoji button { width: 36px; height: 36px; padding: 0; border: 1.5px solid transparent; border-radius: 12px; font-size: 19px; cursor: pointer; }
+.hab-pick-emoji button:hover { background: #f1f2f4; }
+.hab-pick-emoji [aria-pressed="true"] { border-color: #17181b; background: #f1f2f4; }
+.hab-pick-color { gap: 10px; padding: 4px; }
+.hab-pick-color button { width: 26px; height: 26px; padding: 0; border-radius: 50%; background: var(--hab-c); cursor: pointer; }
+.hab-pick-color [aria-pressed="true"] { box-shadow: 0 0 0 2px #fff, 0 0 0 4px #17181b; }
+
+@media (prefers-reduced-motion: reduce) { .hab-ring { transition: none; } }

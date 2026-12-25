@@ -92,4 +92,4 @@ pnpm typecheck
 pnpm test
 ```
 
-Os testes sobem um Postgres temporário no Docker. Para usar outro banco vazio, defina `TEST_DATABASE_URL`.
+Os testes sobem um Postgres e um PostgREST temporários no Docker.

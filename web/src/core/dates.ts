@@ -13,6 +13,10 @@ function civil(iso: string): Date {
   return new Date(iso + 'T00:00:00Z');
 }
 
+export function uid(): string {
+  return Array.from(crypto.getRandomValues(new Uint32Array(4)), x => x.toString(16).padStart(8, '0')).join('');
+}
+
 /** Data AAAA-MM-DD que existe no calendário, do ano 1 ao 9999. */
 export function isDate(value: unknown): value is string {
   if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value) || value < '0001-01-01') return false;

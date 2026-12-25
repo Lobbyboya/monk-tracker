@@ -4,6 +4,8 @@
   "type": "module",
   "packageManager": "pnpm@12.15.0",
   "scripts": {
+    "dev": "vite",
+    "build:web": "vite build",
     "typecheck": "tsc --noEmit",
     "test": "vitest run"
   },
@@ -11,7 +13,12 @@
     "@types/node": "26.6.12",
     "@types/pg": "8.23.1",
     "pg": "8.23.1",
+    "supabase": "3.8.0",
     "typescript": "7.1.2",
+    "vite": "8.4.6",
     "vitest": "5.1.2"
+  },
+  "dependencies": {
+    "@supabase/supabase-js": "2.121.0"
   }
 }

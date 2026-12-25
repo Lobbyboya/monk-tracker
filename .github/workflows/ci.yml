@@ -17,5 +17,6 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm typecheck
       - run: pnpm test
+      - run: pnpm build:web
       - run: pnpm --dir tools/openui install --frozen-lockfile --ignore-scripts
       - run: pnpm --dir tools/openui run check
