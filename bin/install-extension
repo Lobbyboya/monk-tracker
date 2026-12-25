@@ -3,6 +3,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 target="${XDG_DATA_HOME:-$HOME/.local/share}/monk-tracker/extension"
+node tools/sync-tokens.mjs --quiet || true
 pnpm build:ext
 mkdir -p "$target"
 rm -rf -- "${target:?}"/*

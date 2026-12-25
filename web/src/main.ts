@@ -9,6 +9,7 @@ import type { Snapshot } from './core/model';
 import type { Stored } from './core/ops';
 import { Store } from './core/store';
 import { supabase } from './core/supabase';
+import { Activity } from './features/activity/activity';
 import { areaPage, entryForm, preferences, wellnessForm } from './features/areas/areas';
 import { Finance } from './features/finance/finance';
 import { Focus } from './features/focus/focus';
@@ -38,7 +39,7 @@ let session: Session | null = null;
 
 const pages: { [route: string]: () => string | Node } = {
   home, habits: () => app.habits.draw(), mood: Mood.page, tasks: Planner.tasksPage, agenda: Planner.agendaPage, goals: Focus.goalsPage,
-  media: Focus.mediaPage, finance: Finance.page, settings: preferences
+  media: Focus.mediaPage, finance: Finance.page, activity: Activity.page, settings: preferences
 };
 
 function draw() {
@@ -51,6 +52,7 @@ function draw() {
   }
   // Uma atualização em segundo plano não apaga o nome que está sendo digitado.
   if (!app.db) { if (!main.querySelector('form.welcome')) redraw(main, welcome()); return; }
+  Activity.boot(session.user ?? 'demo');
   drawHeader(store);
   search.hidden = app.route !== 'home';
   const { route } = app, content = pages[route] ? pages[route]() : areaPage(route);

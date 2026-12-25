@@ -9,8 +9,10 @@ function extension(supabaseUrl: string | undefined): Plugin {
     name: 'extension',
     generateBundle() {
       const manifest = JSON.parse(readFileSync('extension/manifest.json', 'utf8'));
-      // A página só executa os próprios scripts e só conversa com o projeto do Supabase.
-      manifest.content_security_policy = { extension_pages: `script-src 'self'; object-src 'none'; connect-src 'self' ${new URL(supabaseUrl).origin}` };
+      // A página só executa os próprios scripts e conversa com Supabase, GitHub GraphQL e o sync local de tokens.
+      manifest.content_security_policy = {
+        extension_pages: `script-src 'self'; object-src 'none'; connect-src 'self' ${new URL(supabaseUrl).origin} https://api.github.com http://127.0.0.1:47821`
+      };
       this.emitFile({ type: 'asset', fileName: 'manifest.json', source: JSON.stringify(manifest, null, 2) });
       for (const file of ['background.js', 'icon.png']) this.emitFile({ type: 'asset', fileName: file, source: readFileSync(`extension/${file}`) });
     }
