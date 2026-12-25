@@ -483,17 +483,13 @@ function scrollGridsToLatest() {
   });
 }
 
-/** Bloco compacto exibido na tela inicial, logo abaixo do painel principal. */
-function section(): string {
-  const grid = buildHeatmapGrid(today(), 53);
+/** Módulos do painel inicial. */
+function card(label: string, band: typeof renderGitHubBand): string {
   scrollGridsToLatest();
-  return `<section class="dev-home" aria-label="GitHub e gastos de tokens">
-    <div class="card dev-card">
-      ${renderGitHubBand(grid, true)}
-      ${renderTokensBand(grid, true)}
-    </div>
-  </section>`;
+  return `<section class="card dev-card" aria-label="${label}">${band(buildHeatmapGrid(today(), 53), true)}</section>`;
 }
+const githubCard = () => card('GitHub', renderGitHubBand);
+const tokensCard = () => card('Gastos de tokens', renderTokensBand);
 
 /** Página completa de Atividade Dev (heatmaps + inspetor do dia + ferramentas e modelos). */
 function page(): string {
@@ -713,4 +709,4 @@ document.addEventListener('focusout', event => {
 });
 window.addEventListener('scroll', hideTooltip, { passive: true });
 
-export const Activity = { section, page, settings, boot };
+export const Activity = { githubCard, tokensCard, page, settings, boot };

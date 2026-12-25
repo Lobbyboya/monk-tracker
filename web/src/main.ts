@@ -16,6 +16,7 @@ import { Focus } from './features/focus/focus';
 import { demoProfile } from './features/habits/demo';
 import { clearDrafts, dragging, Mood, seed as moods } from './features/habits/mood';
 import { HabitsPage } from './features/habits/page';
+import { boardDragging } from './features/home/board';
 import { home } from './features/home/home';
 import { menu } from './features/home/menu';
 import { Import } from './features/import/import';
@@ -37,6 +38,9 @@ let session: Session | null = null;
 
 /* ---------- desenho ---------- */
 
+/** Um desenho pedido enquanto um módulo estava na mão. */
+let pendingDraw = false;
+
 const pages: { [route: string]: () => string | Node } = {
   home, habits: () => app.habits.draw(), mood: Mood.page, tasks: Planner.tasksPage, agenda: Planner.agendaPage, goals: Focus.goalsPage,
   media: Focus.mediaPage, finance: Finance.page, activity: Activity.page, settings: preferences
@@ -44,6 +48,8 @@ const pages: { [route: string]: () => string | Node } = {
 
 function draw() {
   if (!session) return;
+  if (boardDragging()) { pendingDraw = true; return; }
+  pendingDraw = false;
   const { store } = session;
   if (!store.data) {
     if (store.error) redraw(main, message('Não foi possível abrir seus dados', store.error));
@@ -86,12 +92,12 @@ let shown = '';
 function change() {
   if (!session) return;
   if (modalOpen() && app.db) return afterModal(change);
-  if (dragging()) { waiting = true; return; }
+  if (dragging() || boardDragging()) { waiting = true; return; }
   waiting = false;
   const { store } = session, status = [store.online, store.error, store.canUndo, store.canRedo].join();
   if (app.sync() || status !== shown || !app.db) { shown = status; draw(); }
 }
-document.addEventListener('pointerup', () => { if (waiting) setTimeout(change); });
+for (const type of ['pointerup', 'pointercancel']) document.addEventListener(type, () => setTimeout(() => { if (waiting) change(); if (pendingDraw) draw(); }));
 
 const message = (title: string, text: string) => h('section', { class: 'card message' }, h('h1', null, title), h('p', null, text),
   h('div', { class: 'form-actions' }, h('button', { type: 'button', class: 'secondary', onclick: logout }, 'Sair'),
@@ -205,7 +211,7 @@ function focusSearch() {
   search.querySelector('input')!.focus();
 }
 function shortcuts() {
-  const list = [['N', 'Nova tarefa'], ['H', 'Novo hábito'], ['D', 'Escrever no diário'], ['/', 'Pesquisar na web'], ['Ctrl + Z', 'Desfazer'], ['Ctrl + Shift + Z', 'Refazer'], ['Esc', 'Voltar ou fechar'], ['?', 'Ver os atalhos']];
+  const list = [['Arrastar', 'Mover um módulo do painel'], ['N', 'Nova tarefa'], ['H', 'Novo hábito'], ['D', 'Escrever no diário'], ['/', 'Pesquisar na web'], ['Ctrl + Z', 'Desfazer'], ['Ctrl + Shift + Z', 'Refazer'], ['Esc', 'Voltar ou fechar'], ['?', 'Ver os atalhos']];
   modal('Atalhos de teclado', list.map(([key, label]) => h('p', { class: 'shortcut' }, h('kbd', null, key), label)), () => {}, 'Entendi');
 }
 function download() {

@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Monk Tracker",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "description": "Seu dia na nova aba: hábitos, tarefas, agenda, finanças e metas.",
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAlgMyBy4RXpeidSRHYqKEjJ7Tp9JeTZPxJ1vWvQr17u8Ha6q/Mx9OT2NNHpUIxTvQRlBo2O5a9zp4MhJvjYaxAxMB9Yuniboj0FzFlXqoXQZBftzKj+2oNK+2kpqdinNAUTpRCuko977jmKJ6jMbs7ix8RZ2bRXsfVbXjtgRznB1qVOmAVzQz7iMEOrJK7E243evUYkmv8/EFWaZoGM0aU1FIs7xfNmVFVSAlHyX/Hs7eNm4CyhcStysNWoTLV3yn32A/U8gbcy07DtdxCloWd9bYvlukxxrIK5Eohf9sBqmh4ZV8JR/rnIb8KVJ/LNvu/7K32vJZst9HMYIPZ2M0wQIDAQAB",
   "icons": {

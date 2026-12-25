@@ -34,8 +34,6 @@ main.details { max-width:1100px; padding:24px; margin:auto }
 .round { width:26px; height:26px; padding:0; border-radius:50% }
 .primary { background:var(--blue); color:#fff }
 .primary.danger { background:#d93650 }
-.overview { display:grid; gap:14px; grid-template-columns:minmax(0,440fr) minmax(0,349fr) minmax(0,259fr); align-items:start; margin-bottom:18px }
-.overview>* { min-width:0 }
 .summary { padding:20px 25px 21px; min-height:244px; display:flex; flex-direction:column; justify-content:space-between; box-shadow:0 9px 25px #14243506; container-type:inline-size }
 .day { display:flex; align-items:center; justify-content:space-between; line-height:1.2 }
 .day h1 { font-size:38px; line-height:1; font-weight:680; letter-spacing:-1.4px; display:flex; align-items:center; gap:9px }
@@ -58,11 +56,6 @@ main.details { max-width:1100px; padding:24px; margin:auto }
 .quick button { height:58px; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:6px; border-radius:18px; font-size:10px; font-weight:650 }
 .quick button:hover { box-shadow:0 3px 10px #172a450c }
 .quick button svg { color:var(--ink); stroke-width:1.9 }
-.hab-mood { box-shadow:0 15px 30px #11121720 }
-.dashboard { display:grid; grid-template-columns:minmax(0,285fr) minmax(0,774fr); gap:18px; align-items:start }
-.dashboard aside,.dashboard .wide { display:grid; gap:18px; min-width:0; grid-template-columns:minmax(0,1fr) }
-.dashboard .pair { display:grid; gap:18px; grid-template-columns:minmax(0,445fr) minmax(0,312fr); align-items:start }
-.dashboard .wide>.card { box-shadow:0 8px 21px #14243508 }
 dialog { color:inherit; background:#fff; width:min(440px,94vw); max-height:90vh; padding:24px; border-radius:24px; border:1px solid #e5e6e9; box-shadow:0 25px 85px #151b2f29 }
 dialog::backdrop {background:#151a263b}
 .dialog-title,.form-actions { display:flex; align-items:center; justify-content:space-between; gap:10px }
@@ -93,29 +86,12 @@ textarea { resize:vertical; min-height:95px }
 .prefs .setting:last-child { padding-bottom:0 }
 @media(max-width:1070px) {
   main {padding-inline:14px}
-  .overview {gap:12px; grid-template-columns:minmax(0,1.21fr) minmax(0,1fr) minmax(232px,.75fr)}
   .summary {padding:21px 16px 19px}
-  .dashboard {grid-template-columns:266px minmax(0,1fr);gap:12px}
-  .dashboard .pair {gap:12px;grid-template-columns:minmax(0,1fr) 277px}
   body>header {padding-inline:14px}
   body>header nav button {padding-inline:7px}
 }
-@media(max-width:849px) {
-  .overview {grid-template-columns:1fr 1fr; gap:14px}
-  .overview .summary {min-height:263px}
-  .overview .hab-mood {grid-column:1/-1;height:auto}
-  .overview .hab-mood .hab-dots {height:125px}
-  .dashboard {grid-template-columns:minmax(0,285px) minmax(0,1fr)}
-  .dashboard .pair {grid-template-columns:minmax(0,1fr)}
-}
 @media(max-width:720px) {
-  .overview,.dashboard {display:flex;flex-direction:column;gap:14px}
-  .overview>*:not(.actions),.dashboard>* {width:100%}
-  .overview .actions {display:grid;width:100%;gap:10px}
-  .overview .quick {grid-area:auto;margin:0}
-  .overview .summary {height:auto;min-height:222px;gap:20px}
   .summary-footer {gap:12px}
-  .dashboard .wide {order:-1}
   main.details {padding:12px}
   .area,.prefs {padding:18px}
   .area-top,.setting {flex-wrap:wrap}
@@ -134,11 +110,6 @@ textarea { resize:vertical; min-height:95px }
 }
 .fin-card .fin-card-hero { flex-wrap:wrap; row-gap:2px; white-space:normal; overflow-wrap:anywhere }
 .fin-card .fin-card-budget {min-width:0}
-@media(min-width:850px) and (max-width:980px) {
-  .dashboard {grid-template-columns:250px minmax(0,1fr)}
-  .dashboard .pair {grid-template-columns:minmax(0,1fr) 266px}
-  .overview {grid-template-columns:minmax(0,1.2fr) minmax(0,1fr) minmax(230px,.78fr)}
-}
 @media(min-width:880px) and (max-width:1030px) {
   body>header nav button {font-size:10px; gap:3px; padding-inline:clamp(3px,calc(3vw - 23px),7px)}
   body>header nav button svg {width:11px}
@@ -151,20 +122,6 @@ textarea { resize:vertical; min-height:95px }
 .setting>.home-options { flex:0 0 auto; display:flex; padding:3px; border-radius:24px; background:#f1f2f5; border:1px solid #e7e8eb }
 .home-options button { display:flex; align-items:center; gap:6px; border-radius:20px; padding:7px 12px; color:#52565e; font-size:12px; font-weight:650 }
 .home-options [aria-pressed=true] { background:#111216; color:white }
-.overview:has(+ .day-grid),.day-grid { max-width:1040px; margin-inline:auto; grid-template-columns:minmax(0,1.26fr) minmax(0,1fr) }
-.day-grid { display:grid; gap:14px }
-.day-grid .pl-task-card { height:auto; min-height:270px; align-content:start }
-.day-grid .pl-preview-rows { height:232px }
-.day-grid .pl-preview-rows .pl-row { height:46px }
-@media(min-width:850px) and (max-width:1070px) {
-  .day-grid { gap:12px }
-}
-@media(min-width:721px) {
-  .overview:has(+ .day-grid) .summary { min-height:263px }
-}
-@media(max-width:720px) {
-  .day-grid { grid-template-columns:minmax(0,1fr) }
-}
 
 /* Entrada, avisos e primeiros passos */
 main>.message,main>.login { display:grid; gap:16px; max-width:440px; margin:8vh auto 0; padding:24px }

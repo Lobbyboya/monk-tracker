@@ -140,6 +140,9 @@ test('cada alteração das telas grava, desfaz e refaz igual ao servidor', async
   expect(legacy(store)).toEqual(profile());
   const steps: ((db: any) => void)[] = [
     db => { db.name = 'Outro'; db.homeLayout = 'full'; },
+    // Posições dos módulos do painel.
+    db => { db.modules = { full: { tasks: [0, 0, 12, 10], mood: null } }; },
+    db => { db.modules = { ...db.modules, focus: { tasks: [3, 2, 9, 8] } }; },
     db => { db.financeBudget = 900; delete db.financeBudgets['2026-12']; },
     db => { db.financeBudgets['2026-10'] = 12.34; },
     db => { db.moods[T] = { v: 30, note: 'ok' }; },

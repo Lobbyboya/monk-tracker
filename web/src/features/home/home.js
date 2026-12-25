@@ -7,6 +7,7 @@ import { Finance } from '../finance/finance';
 import { Focus } from '../focus/focus';
 import { Mood } from '../habits/mood';
 import { Planner } from '../planner/planner';
+import { board } from './board';
 import { startCard } from './start';
 
 const quick = [
@@ -38,15 +39,16 @@ function quickActions() {
   return `<div class="quick">${shortcuts}</div>`;
 }
 
-const HABITS = '<div data-slot="habits"></div>';
-const overview = mood => `${startCard()}<div class="overview">${summary()}<div class="actions">${HABITS}${quickActions()}</div>${mood ? Mood.card() : ''}</div>`;
-const layouts = {
-  full: () => `${overview(true)}<div class="dashboard"><aside>${Finance.card()}${Focus.mediaCard()}</aside>
-    <div class="wide">${Planner.tasksCard()}<div class="pair">${Focus.goalsCard()}${Planner.agendaCard()}</div></div></div>${Activity.section()}`,
-  focus: () => `${overview(false)}<div class="day-grid">${Planner.tasksCard()}${Planner.agendaCard()}</div>${Activity.section()}`
+/** O desenho de cada módulo; a lista e as posições ficam em modules.ts. */
+const cards = {
+  summary, habits: () => habits.card(), quick: quickActions, mood: Mood.card, finance: Finance.card, media: Focus.mediaCard,
+  tasks: Planner.tasksCard, goals: Focus.goalsCard, agenda: Planner.agendaCard, github: Activity.githubCard, tokens: Activity.tokensCard
 };
 export function home() {
-  const page = fromHtml(layouts[db.homeLayout === 'focus' ? 'focus' : 'full']());
-  page.querySelector('[data-slot=habits]').replaceWith(habits.card());
+  const page = fromHtml(startCard());
+  page.append(board(id => {
+    const card = cards[id]();
+    return typeof card === 'string' ? fromHtml(card) : card;
+  }));
   return page;
 }

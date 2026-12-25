@@ -1,7 +1,4 @@
 /* Heatmaps de GitHub e Gastos de Tokens. Tudo sob o prefixo dev-. */
-.dev-home { margin-top: 18px; }
-.day-grid + .dev-home { max-width: 1040px; margin-inline: auto; }
-
 .card.dev-card { padding: 0; overflow: hidden; box-shadow: 0 8px 21px #14243508; }
 .dev-band { padding: 18px 22px 16px; position: relative; }
 .dev-band + .dev-band { border-top: 1px solid #eceef1; }

@@ -1,6 +1,7 @@
 /* Seções que compartilham o registro por data, saúde e ajustes. Todo texto do usuário passa por esc(). */
 import { confirmAction, db, esc, icon, isDemo, modal, notice, route, save, today, uid } from '../../core/app';
 import { Activity } from '../activity/activity';
+import { boardSettings } from '../home/board';
 import { menu } from '../home/menu';
 
 const areaTypes = {
@@ -14,12 +15,13 @@ export function preferences() {
     ${row('Nome no painel', esc(db.name), 'rename', 'Editar')}
     <div class="setting">
       <div><h3 id="home-label">Tela inicial</h3>
-        <p>Em Foco, veja só o resumo do dia, os hábitos, as tarefas e a agenda.</p></div>
+        <p>Foco começa só com o essencial do dia. Cada tela guarda as suas posições.</p></div>
       <div class="home-options" role="group" aria-labelledby="home-label">
         <button data-layout="full" aria-pressed="${db.homeLayout !== 'focus'}">${icon('layout-grid', 14)} Completo</button>
         <button data-layout="focus" aria-pressed="${db.homeLayout === 'focus'}">${icon('compass', 14)} Foco</button>
       </div>
     </div>
+    ${boardSettings()}
     ${Activity.settings()}
     ${row('Atalhos de teclado', 'Pressione ? para consultar os atalhos.', 'shortcuts', 'Ver atalhos')}
     <div class="setting"><div><h3>Importar</h3><p>Traga tarefas, gastos, livros, filmes e séries de um arquivo.</p></div><div class="connect-group">
