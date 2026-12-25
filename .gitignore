@@ -1,3 +1,4 @@
 /target/
 /tools/openui/node_modules/
 /node_modules/
+/supabase/.temp/
