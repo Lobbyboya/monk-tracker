@@ -10,7 +10,6 @@ import { toLegacy, toSnapshot } from '../../web/src/core/legacy';
 import type { Snapshot } from '../../web/src/core/model';
 import { canonical } from '../../web/src/core/ops';
 import { Store } from '../../web/src/core/store';
-import { goodreads, merge } from '../../web/src/integrations/library';
 import { archiveHabit, createHabit, deleteHabit, editHabit, moveHabit, setCount, toggle, type HabitForm } from '../../web/src/features/habits/logic';
 
 const T = '2026-12-25';
@@ -204,25 +203,35 @@ test('formulário aberto sobre um registro que mudou em outro aparelho não o so
   expect(legacy(app.store).tasks[0].title).toBe('outro aparelho');
 });
 
-test('importar uma biblioteca grava em lotes, mantém a ordem, atualiza e desfaz', async () => {
-  let inserts = 0;
-  const counting: typeof fetch = (url, init) => {
-    if (init?.method === 'POST' && String(url).includes('/media')) inserts++;
-    return fetch(url, init);
-  };
-  const { store, notice } = await openStore(user, counting);
-  const { items } = goodreads('Book Id,Title,Exclusive Shelf,Number of Pages\n'
-    + Array.from({ length: 1200 }, (_, i) => `${i + 1},Livro ${i + 1},to-read,100`).join('\n'));
-  await edit(store, db => { db.media = items.map((row, i) => merge(undefined, row, () => `g${i}`)); });
-  expect(notice).not.toHaveBeenCalled();
-  expect(inserts).toBe(3);
+test('uma importação grande grava em poucos pedidos, desfaz e refaz por inteiro', async () => {
+  const calls: string[] = [];
+  const { store, notice } = await openStore(user, (url, init) => { calls.push(`${init?.method} ${url}`); return fetch(url, init); });
+  const start = legacy(store);
+  calls.length = 0;
+  await edit(store, db => {
+    db.financeCategories.push({ id: 'cat-9', name: 'Nova', color: '#18a472', stripe: '#128d61', dot: '#18a472', budget: 0, system: false, light: false });
+    for (let i = 0; i < 1201; i++) db.tasks.push({ id: `ticktick-${i}`, title: `T${i}`, date: T, priority: 'Baixa', done: false, list: 'Casa', notes: 'a\nb', ...(i % 2 && { repeat: 'monthly', repeatDay: 25 }) });
+    for (let i = 0; i < 12; i++) db.expenses.unshift({ id: `ofx-${i}`, title: 'x', amount: 1.5, category: 'cat-9', date: T, payment: 'Pix', note: '' });
+  });
+  expect(calls.length).toBeLessThan(8);
+  const full = legacy(store);
+  expect(full.tasks).toHaveLength(1201);
+  expect(full.tasks[7]).toMatchObject({ title: 'T7', list: 'Casa', notes: 'a\nb', repeat: 'monthly' });
+  expect(full.expenses[0].id).toBe('ofx-11');
+  for (let round = 0; round < 2; round++) {
+    await store.undo();
+    expect(legacy(store)).toEqual(start);
+    expect(legacy((await openStore(user)).store)).toEqual(start);
+    await store.redo();
+    expect(legacy(store)).toEqual(full);
+    expect(legacy((await openStore(user)).store)).toEqual(full);
+  }
+  expect(new Set(notice.mock.calls.flat())).toEqual(new Set(['Alteração desfeita', 'Alteração refeita']));
+  // Outro aparelho editou um item: desfazer não apaga nada.
+  const other = await openStore(user);
+  await edit(other.store, db => { db.tasks[3].title = 'outro aparelho'; });
   await store.refresh();
-  expect(legacy(store).media.map((m: any) => m.title)).toEqual(items.map(i => i.title));
-
-  await edit(store, db => { Object.assign(db.media[0], merge(db.media[0], { ...items[0]!, current: 40 }, () => 'x')); });
-  expect(legacy(store).media[0]).toMatchObject({ id: 'g0', current: 40 });
   await store.undo();
-  await store.undo();
-  await store.refresh();
-  expect(store.data!.media).toHaveLength(0);
-}, 120_000);
+  expect(notice).toHaveBeenLastCalledWith(expect.stringContaining('mudou em outra aba'));
+  expect(legacy(store).tasks).toHaveLength(1201);
+}, 60_000);

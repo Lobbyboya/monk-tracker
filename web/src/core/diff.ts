@@ -1,7 +1,7 @@
 /* Compara o perfil editado pela tela com o que ela recebeu e descreve a mudança como operações.
    As versões vêm do que a tela mostrava: se outro aparelho mudou o registro, o banco recusa. */
 import type { Snapshot, TaskRow } from './model';
-import { canonical, COLLECTIONS, keyOf, lastPosition, rowsOf, type Collection, type Op, type Row, type Stored, type Table } from './ops';
+import { canonical, COLLECTIONS, hasId, keyOf, lastPosition, rowsOf, type Collection, type Op, type Row, type Stored, type Table } from './ops';
 
 const IGNORED = ['position', 'version', 'created_at'];
 
@@ -16,7 +16,7 @@ export function diff(base: Stored, next: Snapshot): Op | null {
   if (profile) ops.push(profile);
   // Os hábitos têm operações próprias, em features/habits.
   for (const table of COLLECTIONS) if (table !== 'habits' && table !== 'habit_logs') ops.push(...collection(table, base, next));
-  const all = moves(categories(completions(ops, base), base));
+  const all = bulk(moves(categories(completions(ops, base), base)));
   return all.length > 1 ? { kind: 'batch', ops: all } : all[0] ?? null;
 }
 
@@ -65,6 +65,17 @@ function categories(ops: Op[], base: Stored): Op[] {
       if (ops.some(o => o.kind === 'delete' && o.table === 'finance_categories' && o.key.id === from)) return [];
     }
     return [op];
+  });
+}
+/** Uma importação grava tudo junto, em vez de um pedido por linha. */
+const BULK = 10;
+function bulk(ops: Op[]): Op[] {
+  const groups = Map.groupBy(ops, op => op.kind === 'insert' && hasId(op.table) ? op.table : null);
+  // O lote fica no lugar da primeira linha dele; a ordem entre as tabelas não muda.
+  return ops.flatMap((op): Op[] => {
+    const group = op.kind === 'insert' ? groups.get(op.table) : undefined;
+    if (op.kind !== 'insert' || !group || group.length < BULK) return [op];
+    return group[0] === op ? [{ kind: 'insertMany', table: op.table, rows: group.map(o => (o as typeof op).row) }] : [];
   });
 }
 /** Várias tarefas mudando só de data: todas ou nenhuma. */

@@ -20,6 +20,9 @@ export function preferences() {
       </div>
     </div>
     ${row('Atalhos de teclado', 'Pressione ? para consultar os atalhos.', 'shortcuts', 'Ver atalhos')}
+    <div class="setting"><div><h3>Importar</h3><p>Traga tarefas, gastos, livros, filmes e séries de um arquivo.</p></div><div class="connect-group">
+      <button class="secondary" data-do="import-ticktick">TickTick</button><button class="secondary" data-do="import-bank">Extrato do banco</button>
+      <button class="secondary" data-do="import-goodreads">Goodreads</button><button class="secondary" data-do="import-trakt">Trakt</button></div></div>
     ${row('Cópia dos seus dados', 'Baixe tudo em um arquivo JSON.', 'export', 'Baixar')}
     ${isDemo ? row('Demonstração', 'Estes são os exemplos da Sofia. Os seus dados ficam na sua conta.', 'leave-demo', 'Usar minha conta') + row('Recomeçar', 'Volte aos exemplos originais.', 'reset-demo', 'Reiniciar')
       : row('Demonstração', 'Veja o painel com exemplos. Nada é misturado com os seus dados.', 'open-demo', 'Ver demonstração') + row('Conta', 'Seus dados continuam salvos na sua conta.', 'logout', 'Sair')}

@@ -17,6 +17,7 @@ import { clearDrafts, dragging, Mood, seed as moods } from './features/habits/mo
 import { HabitsPage } from './features/habits/page';
 import { home } from './features/home/home';
 import { menu } from './features/home/menu';
+import { Import } from './features/import/import';
 import { Planner } from './features/planner/planner';
 import { searchBar } from './features/search/search';
 import { afterModal, closeModal, fromHtml, h, modal, modalOpen, notice, redraw } from './ui/dom';
@@ -214,6 +215,7 @@ const actions: { [name: string]: () => void } = {
   task: Planner.addTask, event: Planner.addEvent, expense: () => Finance.add(), journal: () => entryForm('journal'), wellness: () => wellnessForm(today()),
   rename: () => void modal('Editar perfil', [h('label', null, 'Nome', h('input', { type: 'text', name: 'name', required: true, maxlength: 24, value: app.db.name }))],
     data => { app.db.name = data.name; app.save(); }),
+  'import-ticktick': Import.ticktick, 'import-bank': Import.bank, 'import-goodreads': Import.goodreads, 'import-trakt': Import.trakt,
   shortcuts, export: download, 'open-demo': enterDemo, 'leave-demo': leaveDemo, 'reset-demo': resetDemo, logout: () => void logout()
 };
 document.addEventListener('click', event => {

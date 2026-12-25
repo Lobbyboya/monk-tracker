@@ -1,7 +1,7 @@
 import type { PostgrestError, SupabaseClient } from '@supabase/supabase-js';
 import { toSnapshot } from './legacy';
 import type { CategoryRow, HabitLogRow, HabitRow } from './model';
-import { findRow, keyOf, put, reduce, type Collection, type Key, type Move, type Next, type Op, type Ref, type Row, type Stored, type Table } from './ops';
+import { findRow, keyOf, put, putMany, reduce, type Collection, type Key, type Move, type Next, type Op, type Ref, type Row, type Stored, type Table } from './ops';
 
 /** O registro mudou ou sumiu desde a última leitura. */
 export class ConflictError extends Error {}
@@ -11,10 +11,10 @@ export interface Backend {
   load(): Promise<Stored>;
   create(name: string): Promise<void>;
   insert(table: Collection, row: object): Promise<Row>;
-  /** Várias linhas em um pedido só: entram todas ou nenhuma. */
-  insertMany(table: Collection, rows: object[]): Promise<Row[]>;
   update(table: Table, key: Key, version: number, patch: object): Promise<Row>;
   remove(table: Collection, key: Key, version: number): Promise<void>;
+  insertMany(table: Collection, rows: object[]): Promise<Row[]>;
+  removeMany(table: Collection, refs: Ref[]): Promise<void>;
   restore(habit: HabitRow, logs: HabitLogRow[]): Promise<void>;
   reorder(ids: string[]): Promise<void>;
   /** `next` volta nulo quando a tarefa já tinha uma sucessora. */
@@ -34,14 +34,23 @@ export class RemoteBackend implements Backend {
   async load() { return await this.rpc('get_profile') as Stored; }
   async create(name: string) { await this.rpc('import_profile', { p: toSnapshot({ name }).snapshot }); }
   async insert(table: Collection, row: object) { return only(await this.run(() => this.client.from(table).insert(row).select())); }
-  async insertMany(table: Collection, rows: object[]) {
-    return (await this.run(() => this.client.from(table).insert(rows).select()) as Row[]).map(clean);
-  }
   async update(table: Table, key: Key, version: number, patch: object) {
     return only(await this.run(() => this.client.from(table).update(patch).match(key).eq('version', version).select()));
   }
   async remove(table: Collection, key: Key, version: number) {
     only(await this.run(() => this.client.from(table).delete().match(key).eq('version', version).select()));
+  }
+  async insertMany(table: Collection, rows: object[]) {
+    const saved: Row[] = [];
+    for (const part of chunks(rows, 500)) saved.push(...(await this.run(() => this.client.from(table).insert(part).select()) as Row[]).map(clean));
+    return saved;
+  }
+  async removeMany(table: Collection, refs: Ref[]) {
+    for (const part of chunks(refs, 100)) {
+      // Cada gravação tem uma versão única no banco: as duas listas só coincidem na linha certa.
+      const gone = await this.run(() => this.client.from(table).delete().in('id', part.map(r => r.id)).in('version', part.map(r => r.version)).select('id')) as Row[];
+      if (gone.length !== part.length) throw new ConflictError();
+    }
   }
   async restore(habit: HabitRow, logs: HabitLogRow[]) {
     // Só acrescenta o que falta, em uma transação; o perfil existente não é alterado.
@@ -77,10 +86,8 @@ function only(rows: unknown): Row {
   if (!row) throw new ConflictError();
   return clean(row);
 }
-function clean(row: Row): Row {
-  const { user_id: _u, system: _s, ...rest } = row;
-  return rest as Row;
-}
+function clean({ user_id: _u, system: _s, ...row }: Row): Row { return row; }
+const chunks = <T>(list: T[], size: number) => Array.from({ length: Math.ceil(list.length / size) }, (_, i) => list.slice(i * size, (i + 1) * size));
 
 /** Perfil de demonstração: mesmas regras de versão, sem servidor. */
 export class DemoBackend implements Backend {
@@ -93,14 +100,20 @@ export class DemoBackend implements Backend {
     if (findRow(this.state, table, keyOf(table, row))) throw new ConflictError();
     return this.write(table, row);
   }
-  async insertMany(table: Collection, rows: object[]) {
-    if (rows.some(row => findRow(this.state, table, keyOf(table, row)))) throw new ConflictError();
-    return rows.map(row => this.write(table, row));
-  }
   async update(table: Table, key: Key, version: number, patch: object) { return this.write(table, { ...this.current(table, key, version), ...patch }); }
   async remove(table: Collection, key: Key, version: number) {
     this.current(table, key, version);
     this.commit(put(this.state, table, key, null));
+  }
+  async insertMany(table: Collection, rows: object[]) {
+    if (rows.some(r => findRow(this.state, table, keyOf(table, r)))) throw new ConflictError();
+    const saved = structuredClone(rows).map(r => ({ ...r, version: ++this.version }) as Row);
+    this.commit(putMany(this.state, table, saved));
+    return saved;
+  }
+  async removeMany(table: Collection, refs: Ref[]) {
+    for (const r of refs) this.current(table, { id: r.id }, r.version);
+    this.commit(putMany(this.state, table, [], refs));
   }
   async restore(habit: HabitRow, logs: HabitLogRow[]) {
     this.write('habits', habit);

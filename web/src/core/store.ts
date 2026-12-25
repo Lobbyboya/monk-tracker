@@ -1,7 +1,7 @@
 /* Estado de um perfil: leitura com cache, gravação em fila e desfazer por operação. */
 import { ConflictError, OfflineError, type Backend } from './backend';
 import type { CategoryRow, HabitRow } from './model';
-import { canonical, COLLECTIONS, content, findRow, keyOf, put, reduce, rowsOf, type Collection, type Key, type Op, type Row, type Stored, type Table, type Versioned } from './ops';
+import { canonical, COLLECTIONS, content, findRow, keyOf, put, putMany, reduce, rowsOf, type Key, type Op, type Row, type Stored, type Table, type Versioned } from './ops';
 
 export interface Cache { read(): Promise<Stored | null>; write(s: Stored): Promise<void> }
 /** Monta a operação a partir do estado atual; null quando não há nada a fazer. */
@@ -160,6 +160,23 @@ export class Store {
         const { version: _v, created_at: _c, ...row } = old;
         return { kind: 'insert', table: op.table, row, was: version };
       }
+      case 'insertMany': {
+        const rows = await api.insertMany(op.table, op.rows), was = new Map(op.rows.map((r, i) => [(r as Row).id, op.was?.[i] ?? 0]));
+        this.confirmed = putMany(before, op.table, rows);
+        const refs = rows.map(r => ({ id: String(r.id), version: r.version }));
+        for (const r of refs) this.passed(op.table, { id: r.id }, was.get(r.id)!, r.version);
+        return { kind: 'deleteMany', table: op.table, refs };
+      }
+      case 'deleteMany': {
+        const now = new Map(rowsOf(before, op.table).map(r => [r.id, r]));
+        const refs = op.refs.map(r => ({ id: r.id, version: this.latest(op.table, { id: r.id }, r.version) }));
+        // Confere tudo antes, para não apagar só uma parte.
+        if (refs.some(r => now.get(r.id)?.version !== r.version)) throw new ConflictError();
+        await api.removeMany(op.table, refs);
+        this.confirmed = putMany(before, op.table, [], refs);
+        const rows = refs.map(r => { const { version: _v, created_at: _c, ...row } = now.get(r.id)!; return row; });
+        return { kind: 'insertMany', table: op.table, rows, was: refs.map(r => r.version) };
+      }
       case 'restore': {
         await api.restore(op.habit, op.logs);
         await this.reload(reduce(before, op));
@@ -211,32 +228,10 @@ export class Store {
       }
       case 'batch': {
         const inverses: Op[] = [];
-        for (let start = 0, end = 1; start < op.ops.length; start = end++) {
-          const first = op.ops[start]!;
-          // Inserções seguidas na mesma tabela vão juntas. 500 cabe no limite de linhas que o servidor devolve.
-          if (first.kind === 'insert') {
-            const rows = [first.row];
-            for (let next = op.ops[end]; rows.length < 500 && next?.kind === 'insert' && next.table === first.table; next = op.ops[++end]) rows.push(next.row);
-            if (rows.length > 1) {
-              inverses.unshift(...await this.insertMany(first.table, rows));
-              continue;
-            }
-          }
-          inverses.unshift(await this.execute(first));
-        }
+        for (const item of op.ops) inverses.unshift(await this.execute(item));
         return { kind: 'batch', ops: inverses };
       }
     }
-  }
-  /** Devolve as exclusões que desfazem as inserções, da última para a primeira. */
-  private async insertMany(table: Collection, rows: object[]): Promise<Op[]> {
-    const saved = await this.backend.insertMany(table, rows);
-    return saved.map((row): Op => {
-      const key = keyOf(table, row);
-      this.confirmed = put(this.confirmed!, table, key, row);
-      this.passed(table, key, 0, row.version);
-      return { kind: 'delete', table, key, version: row.version };
-    }).reverse();
   }
   private require(table: Table, key: Key): Row {
     const row = findRow(this.confirmed!, table, key);

@@ -17,6 +17,9 @@ export type Op =
   | { kind: 'insert'; table: Collection; row: object; was?: number }
   | { kind: 'update'; table: Table; key: Key; version: number; patch: object }
   | { kind: 'delete'; table: Collection; key: Key; version: number }
+  // Muitas linhas de uma tabela com `id`, em poucos pedidos.
+  | { kind: 'insertMany'; table: Collection; rows: object[]; was?: number[] }
+  | { kind: 'deleteMany'; table: Collection; refs: Ref[] }
   | { kind: 'restore'; habit: Versioned<HabitRow>; logs: Versioned<HabitLogRow>[] }
   | { kind: 'reorder'; ids: string[] }
   | { kind: 'complete'; id: string; version: number; next: Next; was?: number }
@@ -55,6 +58,13 @@ export function put(s: Stored, table: Table, key: Key, row: Row | null): Stored 
   return next;
 }
 
+/** Inclui ou troca várias linhas; `refs` são removidas. */
+export function putMany(s: Stored, table: Collection, rows: Row[], refs: Ref[] = []): Stored {
+  const ids = new Set([...rows, ...refs].map(r => r.id));
+  return { ...s, [table]: rowsOf(s, table).filter(r => !ids.has(r.id)).concat(rows).sort(byPosition) } as Stored;
+}
+export const hasId = (table: Table) => KEYS[table].join() === 'id';
+
 export const lastPosition = (rows: { position: number }[]) => rows.reduce((max, r) => Math.max(max, r.position), -1);
 const patch = (s: Stored, table: Table, key: Key, change: object) => {
   const row = findRow(s, table, key);
@@ -67,6 +77,8 @@ export function reduce(s: Stored, op: Op): Stored {
     case 'insert': return put(s, op.table, keyOf(op.table, op.row), { ...op.row, version: 0 });
     case 'update': return patch(s, op.table, op.key, op.patch);
     case 'delete': return put(s, op.table, op.key, null);
+    case 'insertMany': return putMany(s, op.table, op.rows.map(r => ({ ...r, version: 0 })));
+    case 'deleteMany': return putMany(s, op.table, [], op.refs);
     case 'restore': return { ...put(s, 'habits', { id: op.habit.id }, op.habit as unknown as Row), habit_logs: [...s.habit_logs, ...op.logs] };
     case 'reorder': return { ...s, habits: s.habits.map(h => ({ ...h, position: op.ids.indexOf(h.id) })).sort((a, b) => a.position - b.position) };
     case 'complete': {
