@@ -11,6 +11,8 @@ export interface Backend {
   load(): Promise<Stored>;
   create(name: string): Promise<void>;
   insert(table: Collection, row: object): Promise<Row>;
+  /** Várias linhas em um pedido só: entram todas ou nenhuma. */
+  insertMany(table: Collection, rows: object[]): Promise<Row[]>;
   update(table: Table, key: Key, version: number, patch: object): Promise<Row>;
   remove(table: Collection, key: Key, version: number): Promise<void>;
   restore(habit: HabitRow, logs: HabitLogRow[]): Promise<void>;
@@ -32,6 +34,9 @@ export class RemoteBackend implements Backend {
   async load() { return await this.rpc('get_profile') as Stored; }
   async create(name: string) { await this.rpc('import_profile', { p: toSnapshot({ name }).snapshot }); }
   async insert(table: Collection, row: object) { return only(await this.run(() => this.client.from(table).insert(row).select())); }
+  async insertMany(table: Collection, rows: object[]) {
+    return (await this.run(() => this.client.from(table).insert(rows).select()) as Row[]).map(clean);
+  }
   async update(table: Table, key: Key, version: number, patch: object) {
     return only(await this.run(() => this.client.from(table).update(patch).match(key).eq('version', version).select()));
   }
@@ -70,6 +75,9 @@ export class RemoteBackend implements Backend {
 function only(rows: unknown): Row {
   const [row] = rows as Row[];
   if (!row) throw new ConflictError();
+  return clean(row);
+}
+function clean(row: Row): Row {
   const { user_id: _u, system: _s, ...rest } = row;
   return rest as Row;
 }
@@ -84,6 +92,10 @@ export class DemoBackend implements Backend {
   async insert(table: Collection, row: object) {
     if (findRow(this.state, table, keyOf(table, row))) throw new ConflictError();
     return this.write(table, row);
+  }
+  async insertMany(table: Collection, rows: object[]) {
+    if (rows.some(row => findRow(this.state, table, keyOf(table, row)))) throw new ConflictError();
+    return rows.map(row => this.write(table, row));
   }
   async update(table: Table, key: Key, version: number, patch: object) { return this.write(table, { ...this.current(table, key, version), ...patch }); }
   async remove(table: Collection, key: Key, version: number) {

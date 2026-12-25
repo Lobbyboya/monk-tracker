@@ -10,6 +10,7 @@ import { toLegacy, toSnapshot } from '../../web/src/core/legacy';
 import type { Snapshot } from '../../web/src/core/model';
 import { canonical } from '../../web/src/core/ops';
 import { Store } from '../../web/src/core/store';
+import { goodreads, merge } from '../../web/src/integrations/library';
 import { archiveHabit, createHabit, deleteHabit, editHabit, moveHabit, setCount, toggle, type HabitForm } from '../../web/src/features/habits/logic';
 
 const T = '2026-12-25';
@@ -202,3 +203,26 @@ test('formulário aberto sobre um registro que mudou em outro aparelho não o so
   expect(app.notice).toHaveBeenCalledWith(expect.stringContaining('mudou em outra aba'));
   expect(legacy(app.store).tasks[0].title).toBe('outro aparelho');
 });
+
+test('importar uma biblioteca grava em lotes, mantém a ordem, atualiza e desfaz', async () => {
+  let inserts = 0;
+  const counting: typeof fetch = (url, init) => {
+    if (init?.method === 'POST' && String(url).includes('/media')) inserts++;
+    return fetch(url, init);
+  };
+  const { store, notice } = await openStore(user, counting);
+  const { items } = goodreads('Book Id,Title,Exclusive Shelf,Number of Pages\n'
+    + Array.from({ length: 1200 }, (_, i) => `${i + 1},Livro ${i + 1},to-read,100`).join('\n'));
+  await edit(store, db => { db.media = items.map((row, i) => merge(undefined, row, () => `g${i}`)); });
+  expect(notice).not.toHaveBeenCalled();
+  expect(inserts).toBe(3);
+  await store.refresh();
+  expect(legacy(store).media.map((m: any) => m.title)).toEqual(items.map(i => i.title));
+
+  await edit(store, db => { Object.assign(db.media[0], merge(db.media[0], { ...items[0]!, current: 40 }, () => 'x')); });
+  expect(legacy(store).media[0]).toMatchObject({ id: 'g0', current: 40 });
+  await store.undo();
+  await store.undo();
+  await store.refresh();
+  expect(store.data!.media).toHaveLength(0);
+}, 120_000);
