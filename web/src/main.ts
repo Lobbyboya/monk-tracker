@@ -18,12 +18,16 @@ import { HabitsPage } from './features/habits/page';
 import { home } from './features/home/home';
 import { menu } from './features/home/menu';
 import { Planner } from './features/planner/planner';
+import { searchBar } from './features/search/search';
 import { afterModal, closeModal, fromHtml, h, modal, modalOpen, notice, redraw } from './ui/dom';
 import { icon, type Glyph } from './ui/icons';
 
 const DEMO = 'monk:demo-2', MODE = 'monk:mode', USER = 'monk:user';
 const header = document.querySelector('header')!, main = document.querySelector('main')!;
 const nav = h('nav', { 'aria-label': 'Menu principal' }), tools = h('div', { class: 'tools' });
+
+const search = searchBar();
+main.before(search);
 
 interface Session { store: Store; backend: Backend; user: string | null; channel?: BroadcastChannel }
 let session: Session | null = null;
@@ -46,6 +50,7 @@ function draw() {
   // Uma atualização em segundo plano não apaga o nome que está sendo digitado.
   if (!app.db) { if (!main.querySelector('form.welcome')) redraw(main, welcome()); return; }
   drawHeader(store);
+  search.hidden = app.route !== 'home';
   const { route } = app, content = pages[route] ? pages[route]() : areaPage(route);
   main.className = route === 'home' ? '' : 'details';
   redraw(main, typeof content === 'string' ? fromHtml(content) : content);
@@ -109,6 +114,7 @@ function close() {
   clearDrafts();
   delete nav.dataset.active;
   shown = '';
+  search.hidden = false;
   header.replaceChildren();
   main.replaceChildren();
 }
@@ -189,8 +195,12 @@ function sections() {
     h('button', { type: 'button', 'data-go': id }, icon(symbol as Glyph), title)))], () => {});
   form.querySelector('.form-actions')!.remove();
 }
+function focusSearch() {
+  if (app.route !== 'home') app.go('home');
+  search.querySelector('input')!.focus();
+}
 function shortcuts() {
-  const list = [['N', 'Nova tarefa'], ['H', 'Novo hábito'], ['D', 'Escrever no diário'], ['Ctrl + Z', 'Desfazer'], ['Ctrl + Shift + Z', 'Refazer'], ['Esc', 'Voltar ou fechar'], ['?', 'Ver os atalhos']];
+  const list = [['N', 'Nova tarefa'], ['H', 'Novo hábito'], ['D', 'Escrever no diário'], ['/', 'Pesquisar na web'], ['Ctrl + Z', 'Desfazer'], ['Ctrl + Shift + Z', 'Refazer'], ['Esc', 'Voltar ou fechar'], ['?', 'Ver os atalhos']];
   modal('Atalhos de teclado', list.map(([key, label]) => h('p', { class: 'shortcut' }, h('kbd', null, key), label)), () => {}, 'Entendi');
 }
 function download() {
@@ -215,7 +225,7 @@ document.addEventListener('keydown', event => {
   if ((event.target as Element).matches('input, textarea, select, [contenteditable]')) return;
   const key = event.key.toLowerCase(), { store } = session;
   const command = event.ctrlKey || event.metaKey ? key === 'z' ? () => void (event.shiftKey ? store.redo() : store.undo()) : null
-    : { n: Planner.addTask, h: () => app.habits.form(), d: actions.journal, '?': shortcuts, escape: () => app.go('home') }[key];
+    : { n: Planner.addTask, h: () => app.habits.form(), d: actions.journal, '/': focusSearch, '?': shortcuts, escape: () => app.go('home') }[key];
   if (!command) return;
   event.preventDefault();
   command();

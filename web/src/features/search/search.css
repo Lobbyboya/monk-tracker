@@ -1,0 +1,13 @@
+.search { display: flex; align-items: center; gap: 10px; width: min(680px, calc(100% - 28px)); margin: 18px auto 4px; padding: 5px 6px 5px 18px; border: 1px solid #e1e3e7; border-radius: 30px; background: #fff; box-shadow: 0 6px 18px #14243508; }
+.search:focus-within { border-color: #1986ec; box-shadow: 0 0 0 3px #1986ec22; }
+.search-icon { display: grid; flex: none; color: #797c83; }
+.search input { flex: 1; min-width: 0; padding: 9px 0; border: 0; background: none; font-size: 15px; }
+.search input:focus { outline: 0; }
+.search-engines { display: flex; flex: none; padding: 3px; border-radius: 24px; background: #f1f2f5; }
+.search-engines button { padding: 7px 13px; border-radius: 20px; font-size: 12px; font-weight: 650; color: #52565e; white-space: nowrap; }
+.search-engines [aria-pressed="true"] { background: #111216; color: #fff; }
+@media (max-width: 520px) {
+  .search { flex-wrap: wrap; border-radius: 22px; padding: 5px 8px 8px 14px; }
+  .search-engines { width: 100%; }
+  .search-engines button { flex: 1; }
+}
