@@ -126,4 +126,48 @@
       prompt('ritmo:quit','');
     }
   },100);
+
+  // Tarefas recorrentes e atrasadas: roda já, antes do timer acima, e devolve os dados.
+  if(state.active==='demo') {
+    const snapshot=JSON.stringify(state);
+    try {
+      const t=today(), yesterday=shift(t,-1);
+      db.tasks=[];
+      go('tasks');
+      click('[data-plan-action="add-task"]');
+      submit({title:'Revisão semanal',date:t,repeat:'weekly'});
+      const first=db.tasks[0];
+      assert(first.repeat==='weekly','Salvar recorrência');
+      assert(main.querySelector('.pl-repeat'),'Indicador de recorrência');
+      click(`[data-plan-toggle="${first.id}"]`);
+      assert(db.tasks.length===2 && first.done && first.nextId,'Gerar próxima ocorrência');
+      const next=db.tasks.find(x=>x.id===first.nextId);
+      assert(next.date===shift(t,7) && !next.done && next.repeat==='weekly' && next.title===first.title,'Data da próxima ocorrência');
+      click(`[data-plan-toggle="${first.id}"]`);
+      click(`[data-plan-toggle="${first.id}"]`);
+      assert(db.tasks.length===2,'Não duplicar ao reabrir');
+      travel(true);
+      assert(!state[state.active].tasks.find(x=>x.id===first.id).done,'Desfazer conclusão');
+      db.tasks=[{id:'a',title:'Antiga',date:shift(t,-3),priority:'Média',done:false},
+        {id:'b',title:'Ontem',date:yesterday,priority:'Alta',done:false},
+        {id:'c',title:'Feita',date:yesterday,priority:'Baixa',done:true}];
+      save();
+      go('tasks');
+      click('[data-plan-action="move-overdue"]');
+      editor.querySelector('form').requestSubmit();
+      assert(db.tasks.filter(x=>x.date===t).length===2 && db.tasks.find(x=>x.id==='c').date===yesterday,'Mover atrasadas');
+      assert(!main.querySelector('[data-plan-action="move-overdue"]'),'Botão some sem atrasadas');
+      travel(true);
+      assert(db.tasks.find(x=>x.id==='a').date===shift(t,-3),'Desfazer em um passo');
+    } catch(error) {
+      console.error('RITMO_FAIL',error.message,error.stack);
+    } finally {
+      if(editor.open) closeModal();
+      state=JSON.parse(snapshot);
+      db=state[state.active];
+      save();
+      undoStack.length=redoStack.length=0;
+      go('home');
+    }
+  }
 })();

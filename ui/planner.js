@@ -1,5 +1,12 @@
 (() => {
   const priorities = ['Alta', 'Média', 'Baixa'];
+  const repeats = {
+    '': 'Não repete',
+    daily: 'Diária',
+    weekdays: 'Dias úteis (seg–sex)',
+    weekly: 'Semanal',
+    monthly: 'Mensal'
+  };
   const colors = { blue: 'Azul', purple: 'Roxo', green: 'Verde', orange: 'Laranja', pink: 'Rosa' };
   const week = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
   const months = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez'];
@@ -254,6 +261,7 @@
   const fullDate = iso => localDate(iso).toLocaleDateString('pt-BR', { dateStyle: 'full' });
   const shortDate = iso => iso.split('-').reverse().join('/');
   const qty = (n, name) => n + ' ' + name + (n === 1 ? '' : 's');
+  const validRepeat = value => value && Object.hasOwn(repeats, value) ? value : '';
   const button = (action, label, name, size = 13, cls = 'round') =>
     `<button class="${cls}" data-plan-action="${action}" aria-label="${label}" title="${label}">${icon(name, size)}</button>`;
   const segmented = (action, label, first, second, useFirst) =>
@@ -262,19 +270,89 @@
       <button data-plan-action="${action}-second" aria-pressed="${!useFirst}">${second}</button>
     </div>`;
 
+  function daysInMonth(year, month) {
+    if (month === 2) return year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0) ? 29 : 28;
+    return [4, 6, 9, 11].includes(month) ? 30 : 31;
+  }
+
+  function addMonths(year, month, day, offset) {
+    const total = year * 12 + (month - 1) + offset;
+    const ny = Math.floor(total / 12);
+    const nm = (total % 12) + 1;
+    if (ny > 9999) return null;
+    const nd = Math.min(day, daysInMonth(ny, nm));
+    return [String(ny).padStart(4, '0'), String(nm).padStart(2, '0'), String(nd).padStart(2, '0')].join('-');
+  }
+
+  // anchor: dia do mês original da série mensal, para 31/01 → 28/02 → 31/03.
+  function nextRepeatDate(iso, repeat, minDate = today(), anchor) {
+    let next;
+    if (repeat === 'daily') {
+      next = shift(iso, 1);
+      if (next < minDate) next = minDate;
+    } else if (repeat === 'weekdays') {
+      next = shift(iso, 1);
+      if (next < minDate) next = minDate;
+      while (localDate(next).getDay() === 0 || localDate(next).getDay() === 6) {
+        next = shift(next, 1);
+      }
+    } else if (repeat === 'weekly') {
+      next = shift(iso, 7);
+      if (next < minDate) {
+        const delta = (localDate(iso).getDay() - localDate(minDate).getDay() + 7) % 7;
+        next = shift(minDate, delta);
+      }
+    } else if (repeat === 'monthly') {
+      const [y, m, day] = iso.split('-').map(Number);
+      const d = anchor >= 1 && anchor <= 31 ? anchor : day;
+      next = addMonths(y, m, d, 1);
+      if (next && next < minDate) {
+        const [ty, tm] = minDate.split('-').map(Number);
+        const offset = (ty - y) * 12 + (tm - m);
+        next = addMonths(y, m, d, offset);
+        if (next && next < minDate) next = addMonths(y, m, d, offset + 1);
+      }
+    } else {
+      return null;
+    }
+    return next && next.length === 10 && next <= '9999-12-31' ? next : null;
+  }
+
+  function moveOverdue() {
+    const day = today();
+    const overdue = db.tasks.filter(t => !t.done && t.date < day);
+    if (!overdue.length) return;
+    const msg = overdue.length === 1
+      ? '1 tarefa atrasada será movida para hoje.'
+      : `${overdue.length} tarefas atrasadas serão movidas para hoje.`;
+    confirmAction('Mover atrasadas para hoje?', msg, () => {
+      const target = today();
+      const late = db.tasks.filter(t => !t.done && t.date < target);
+      if (!late.length) return;
+      for (const task of late) task.date = target;
+      save();
+      notice(late.length === 1 ? '1 tarefa movida para hoje' : `${late.length} tarefas movidas para hoje`);
+    });
+  }
+
   function taskRow(task, compact) {
     const { id, title, priority, date, done } = task;
+    const repeat = validRepeat(task.repeat);
+    const repeatLabel = repeat ? repeats[repeat] : '';
     const late = !done && date < today();
     const due = date === today() ? 'Hoje' : late && compact ? 'Atrasada' : shortDate(date);
     const label = done ? 'Reabrir' : 'Concluir';
+    const repeatTag = repeat
+      ? `<span class="pl-repeat" role="img" aria-label="Repetição: ${esc(repeatLabel)}" title="Repetição: ${esc(repeatLabel)}">${icon('repeat', compact ? 11 : 12)}</span>`
+      : '';
     return `<div class="pl-row${done ? ' pl-done' : ''}">
       <button class="pl-check" data-plan-toggle="${esc(id)}" aria-label="${label} ${esc(title)}" title="${label}">
         ${done ? icon('check', 14) : ''}
       </button>
-      <button class="pl-edit-task" data-plan-task="${esc(id)}" title="Editar · ${esc(title)} · ${shortDate(date)}">
+      <button class="pl-edit-task" data-plan-task="${esc(id)}" title="Editar · ${esc(title)} · ${shortDate(date)}${repeatLabel ? ' · ' + repeatLabel : ''}">
         <span class="pl-priority pl-level-${priorities.indexOf(priority)}">${icon('flag', 10)}${esc(priority)}</span>
         <span class="pl-title">${esc(title)}</span>
-        <span class="pl-due${late ? ' pl-late' : ''}">${due}</span>
+        <span class="pl-meta">${repeatTag}<span class="pl-due${late ? ' pl-late' : ''}">${due}</span></span>
       </button>
     </div>`;
   }
@@ -284,6 +362,7 @@
     const tasks = db.tasks.filter(t => allTasks || t.date <= day)
       .sort((a, b) => a.date.localeCompare(b.date) || priorities.indexOf(a.priority) - priorities.indexOf(b.priority));
     const pending = tasks.filter(t => !t.done);
+    const overdue = db.tasks.filter(t => !t.done && t.date < day);
     const done = tasks.filter(t => t.done);
     const tabs = segmented('tasks', 'Filtrar tarefas', 'Hoje', 'Todas', !allTasks);
     const rows = pending.map(t => taskRow(t, compact)).join('') ||
@@ -307,7 +386,10 @@
         <div><h2>Tarefas</h2><p>${qty(pending.length, 'tarefa')} pendente${pending.length === 1 ? '' : 's'}${allTasks ? '' : ' até hoje'}</p></div>
         <button class="primary" data-plan-action="add-task">${icon('plus')} Nova tarefa</button>
       </div>
-      ${tabs}
+      <div class="pl-tasks-bar">
+        ${tabs}
+        ${overdue.length ? `<button class="secondary pl-move-overdue" data-plan-action="move-overdue">${icon('calendar-check', 14)} Mover atrasadas para hoje (${overdue.length})</button>` : ''}
+      </div>
       <div class="pl-rows">${rows}</div>
       ${done.length ? `<h3>Concluídas · ${done.length}</h3>${done.map(t => taskRow(t, false)).join('')}` : ''}
     </section>`;
@@ -388,11 +470,15 @@
     const noun = task ? 'tarefa' : 'evento';
     const title = item ? 'Editar ' + noun : task ? 'Nova tarefa' : 'Novo evento';
     const date = item?.date || (task ? today() : selectedDay || today());
+    const before = { date: item?.date, repeat: validRepeat(item?.repeat) };
     modal(title, `
       <label>Título<input name="title" required pattern=".*\\S.*" maxlength="160" value="${esc(item?.title || '')}" autofocus></label>
       <label>Data<input name="date" type="date" required min="0001-01-01" max="9999-12-31" value="${date}"></label>
       ${task ? `<label>Prioridade<select name="priority">
         ${options(Object.fromEntries(priorities.map(p => [p,p])), item?.priority || 'Média')}
+      </select></label>
+      <label>Repetir<select name="repeat">
+        ${options(repeats, validRepeat(item?.repeat))}
       </select></label>` : `
         <div class="pl-times">
           <label>Início<input data-plan-start name="start" type="time" required max="23:58" value="${item?.start || '09:00'}"></label>
@@ -407,6 +493,11 @@
         if (task) {
           record.priority = values.priority;
           record.done = item?.done || false;
+          const repeat = validRepeat(values.repeat);
+          if (repeat) record.repeat = repeat;
+          else delete record.repeat;
+          // Editar a data ou a regra recomeça a série a partir do novo dia.
+          if (before.date !== record.date || before.repeat !== repeat) delete record.repeatDay;
           if (record.date > today()) allTasks = true;
         } else {
           record.start = values.start;
@@ -438,6 +529,7 @@
     agenda: () => go('agenda'),
     'add-task': () => editItem('tasks'),
     'add-event': () => editItem('events'),
+    'move-overdue': moveOverdue,
     'tasks-first': () => { allTasks = false; render(); },
     'tasks-second': () => { allTasks = true; render(); },
     'layout-first': () => { timeline = true; render(); },
@@ -474,8 +566,31 @@
     }
     if (data.planToggle) {
       const task = db.tasks.find(t => t.id === data.planToggle);
+      if (!task) return;
       task.done = !task.done;
+      let spawned = null;
+      const repeat = validRepeat(task.repeat);
+      if (task.done && repeat && !task.nextId) {
+        const anchor = repeat === 'monthly' ? task.repeatDay || +task.date.slice(8) : undefined;
+        const nextDate = nextRepeatDate(task.date, repeat, today(), anchor);
+        if (nextDate) {
+          spawned = {
+            id: uid(),
+            title: task.title,
+            date: nextDate,
+            priority: task.priority,
+            repeat,
+            done: false
+          };
+          if (anchor) spawned.repeatDay = anchor;
+          task.nextId = spawned.id;
+          db.tasks.push(spawned);
+        }
+      }
       save();
+      if (spawned) {
+        notice(`Próxima ocorrência criada para ${spawned.date === today() ? 'hoje' : shortDate(spawned.date)}`);
+      }
     }
     if (data.planTask) editItem('tasks', db.tasks.find(t => t.id === data.planTask));
     if (data.planEvent) editItem('events', db.events.find(e => e.id === data.planEvent));

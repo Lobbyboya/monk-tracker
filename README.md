@@ -12,7 +12,7 @@ O primeiro acesso mostra a rotina de Sofia. Em **Ajustes → Usar meu perfil**, 
 
 - **Hábitos**. Clique no círculo para avançar uma unidade. O clique depois da conclusão retira uma unidade. Use **Ver tudo** para editar, consultar sequências, mudar a data ou marcar um dia anterior. O painel mostra até sete hábitos.
 - **Humor**. Arraste a barra ou use as setas para registrar o dia. Clique numa data para ver o histórico e adicionar anotações.
-- **Tarefas e agenda**. O filtro **Hoje** inclui pendências vencidas. **Todas** inclui também as futuras. Clique no nome para editar e no círculo para concluir. Selecione o dia na agenda para agendar um bloco.
+- **Tarefas e agenda**. O filtro **Hoje** inclui pendências vencidas. **Todas** inclui também as futuras. Clique no nome para editar e no círculo para concluir. Em **Repetir**, escolha diária, dias úteis, semanal ou mensal: ao concluir, o app cria a próxima ocorrência, nunca numa data já passada (no mensal, o dia 31 vira o último dia dos meses mais curtos). **Mover atrasadas para hoje** traz todas as pendências vencidas de uma vez, e Ctrl + Z desfaz. Selecione o dia na agenda para agendar um bloco.
 - **Finanças**. Registre despesas em reais, consulte os meses e configure o orçamento. As categorias têm metas próprias.
 - **Metas e entretenimento**. Acompanhe objetivos, próxima ação, livros, séries e filmes.
 - **Saúde, fitness e nutrição**. Registre manualmente passos, sono, treinos e refeições.

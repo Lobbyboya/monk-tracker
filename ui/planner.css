@@ -96,7 +96,9 @@
 .pl-level-2 { color: #0f816c; border-color: #b9e9d6; background: #edfcf6; }
 .pl-title { font-weight:510; letter-spacing:-.11px; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .pl button:hover .pl-title { color: var(--pl-blue); }
-.pl-due { margin-left: auto; color: var(--pl-secondary); font-size: 10px; letter-spacing: 0; white-space: nowrap; font-weight: 500; }
+.pl-meta { display: inline-flex; align-items: center; gap: 6px; margin-left: auto; flex-shrink: 0; }
+.pl-repeat { display: inline-flex; align-items: center; color: var(--pl-secondary); }
+.pl-due { color: var(--pl-secondary); font-size: 10px; letter-spacing: 0; white-space: nowrap; font-weight: 500; }
 .pl-late { color: #d61e40; font-weight: 600; }
 .pl-empty { color: var(--pl-secondary); font-size: 13px; display: flex; align-items: center; justify-content: center; gap: 7px; min-height: 80px; }
 .pl-preview-rows .pl-empty { height: 100%; }
@@ -157,6 +159,8 @@
 .pl-head h2 { font-size: 26px; letter-spacing: -1px; }
 .pl-head p { margin-top: 4px; font-size: 13px; }
 .pl-head input { width: auto; margin-left: auto; }
+.pl-tasks-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
+.pl .pl-move-overdue { padding: 7px 13px; font-size: 12px; }
 .pl-page .pl-segment button { font-size: 12px; height: 26px; padding: 0 14px; }
 .pl-page h3 { font-size: 16px; margin: 30px 0 4px; }
 .pl-rows { margin-top: 12px; }
@@ -192,7 +196,7 @@
   .pl-agenda-page .pl-event { gap: 8px; }
   .pl-page .pl-edit-task { display: grid; grid-template-columns: auto 1fr; gap: 0 6px; padding: 10px 0; }
   .pl-page .pl-edit-task .pl-title { grid-row: 1; grid-column: span 2; padding: 0 0 4px; }
-  .pl-page .pl-edit-task .pl-due { margin-left: 0; }
+  .pl-page .pl-edit-task .pl-meta { margin-left: 0; }
 }
 @container (max-width: 420px) {
   .pl-task-intro, .pl-preview-rows { grid-column: 1 / -1; }
@@ -205,7 +209,7 @@
   .pl-preview-rows .pl-row { height: 39px; }
   .pl-preview-rows .pl-edit-task { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 1px 6px; }
   .pl-preview-rows .pl-title { grid-row: 1; grid-column: span 2; }
-  .pl-preview-rows .pl-due { margin-left: 0; }
+  .pl-preview-rows .pl-meta { margin-left: 0; }
 }
 @container (max-width: 249px) {
   .pl-agenda-tools { flex-wrap: wrap; }
