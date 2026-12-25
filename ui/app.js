@@ -84,7 +84,7 @@ function sections() {
     `<button type="button" data-go="${id}">${icon(symbol)} ${label}</button>`).join('')}</div>`,()=>{});
   editor.querySelector('.form-actions').style.display='none';
 }
-const actions = {sections,task:Planner.addTask,event:Planner.addEvent,expense:()=>Finance.add(), journal:()=>entryForm('journal'),
+const actions = {sections,task:Planner.addTask,event:Planner.addEvent,expense:()=>Finance.add(), journal:()=>entryForm('journal'),backups:backupDialog,export:()=>{const p=prompt('ritmo:export','');if(p&&!p.startsWith('erro:'))notice(`Cópia salva em ${p}`)},
   switch:switchProfile,shortcuts,wellness:()=>wellnessForm(today()),rename:()=>modal('Editar perfil',
     `<label>Nome<input name="name" required maxlength="24" value="${esc(db.name)}"></label>`,v=>{db.name=v.name;save()})};
 document.addEventListener('click',e=>{
@@ -125,5 +125,5 @@ try {
   watchDate();
 } catch(err) {
   console.error(err.message,err.stack);
-  main.innerHTML=`<section class="card prefs"><h1>Não foi possível abrir o Monk Tracker</h1><p>${esc(err.message)}</p></section>`;
+  main.innerHTML=`<section class="card prefs"><h1>Não foi possível abrir o Monk Tracker</h1><p>${esc(err.message)}</p><button class="secondary" data-do="backups">Restaurar uma cópia</button></section>`;
 }

@@ -88,6 +88,9 @@ fn open_window(app: &gtk::Application) {
             Some("ritmo:native") => Ok(bridge::start(view, &payload).unwrap_or_default()),
             Some("ritmo:load") => store.load(),
             Some("ritmo:save") => store.save(&payload).map(|_| "ok".to_owned()),
+            Some("ritmo:backups") => store.backups().map(|v| serde_json::to_string(&v).unwrap()),
+            Some("ritmo:restore") => store.restore(&payload).map(|_| "ok".to_owned()),
+            Some("ritmo:export") => store.export(),
             _ => return false,
         };
         dialog.prompt_set_text(&reply.unwrap_or_else(|err| format!("erro: {err}")));
@@ -121,7 +124,7 @@ fn load_page(view: &WebView) {
 fn main() -> ExitCode {
     match env::args().nth(1).as_deref() {
         Some("--help" | "-h") => println!(
-            "monk-tracker [open | check | --version]\nAbra o painel ou valide os dados locais com check."
+            "monk-tracker [open | check | backups | restore <nome> | --version]\nAbra, valide, liste ou restaure os dados locais."
         ),
         Some("--version") => println!("Monk Tracker {}", env!("CARGO_PKG_VERSION")),
         Some("check") => match Store::open().and_then(|store| store.load()) {
@@ -138,6 +141,8 @@ fn main() -> ExitCode {
                 return ExitCode::FAILURE;
             }
         },
+        Some("backups") => match Store::open().and_then(|store| store.backups()) { Ok(v)=>println!("{}",serde_json::to_string_pretty(&v).unwrap()), Err(e)=>{eprintln!("{e}");return ExitCode::FAILURE;} },
+        Some("restore") => match env::args().nth(2) { Some(n)=>match Store::open().and_then(|s|s.restore(&n)){Ok(())=>println!("Backup restaurado."),Err(e)=>{eprintln!("{e}");return ExitCode::FAILURE;}}, None=>{eprintln!("Uso: monk-tracker restore <nome>");return ExitCode::FAILURE;} },
         None | Some("open") => {
             glib::set_prgname(Some("monk-tracker"));
             glib::set_application_name("Monk Tracker");

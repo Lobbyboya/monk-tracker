@@ -4,8 +4,10 @@ use std::{
     fs::{self, File, OpenOptions},
     io::{self, Write},
     os::unix::fs::{DirBuilderExt, OpenOptionsExt},
-    path::PathBuf,
+    path::{Path, PathBuf},
 };
+use chrono::Local;
+use serde_json::json;
 
 pub struct Store {
     path: PathBuf,
@@ -36,6 +38,20 @@ fn validate(raw: &str) -> io::Result<()> {
     Ok(())
 }
 
+fn valid_backup_name(name: &str) -> bool {
+    let bytes = name.as_bytes();
+    (name.starts_with("dados-") && name.ends_with(".json") && bytes.len() == 20)
+        || (name.starts_with("antes-de-restaurar-") && name.ends_with(".json") && bytes.len() == 39)
+}
+
+fn atomic_copy(source: &Path, target: &Path) -> io::Result<()> {
+    let tmp = target.with_extension("tmp");
+    fs::copy(source, &tmp)?;
+    let result = fs::rename(&tmp, target);
+    if result.is_err() { let _ = fs::remove_file(&tmp); }
+    result
+}
+
 impl Store {
     pub fn open() -> io::Result<Self> {
         let base = env::var_os("XDG_DATA_HOME")
@@ -60,6 +76,10 @@ impl Store {
             .open(path.join("app.lock"))?;
         lock.try_lock()
             .map_err(|_| invalid("O Monk Tracker já está aberto."))?;
+        let backups = path.join("backups");
+        if let Err(e) = fs::DirBuilder::new().mode(0o700).create(&backups) {
+            if e.kind() != io::ErrorKind::AlreadyExists { eprintln!("Não foi possível preparar backups: {e}"); }
+        }
         Ok(Self { path, _lock: lock })
     }
 
@@ -76,6 +96,7 @@ impl Store {
 
     pub fn save(&self, raw: &str) -> io::Result<()> {
         validate(raw)?;
+        self.backup_for_day(&Local::now().format("%Y-%m-%d").to_string());
         let tmp = self.path.join("dados.tmp");
         let mut file = OpenOptions::new()
             .create(true)
@@ -87,6 +108,50 @@ impl Store {
         file.sync_all()?;
         fs::rename(tmp, self.path.join("dados.json"))?;
         File::open(&self.path)?.sync_all()
+    }
+
+    fn backup_for_day(&self, day: &str) {
+        let source = self.path.join("dados.json");
+        let target = self.path.join("backups").join(format!("dados-{day}.json"));
+        if !source.exists() || target.exists() { return; }
+        if let Err(e) = atomic_copy(&source, &target) { eprintln!("Não foi possível criar backup: {e}"); return; }
+        let mut files: Vec<_> = fs::read_dir(self.path.join("backups")).into_iter().flatten()
+            .flatten().filter_map(|e| {
+                let n = e.file_name().to_string_lossy().into_owned();
+                (n.starts_with("dados-") && n.ends_with(".json") && n.len() == 20).then_some((n, e.path()))
+            }).collect();
+        files.sort_by(|a,b| a.0.cmp(&b.0));
+        for (_, path) in files.into_iter().rev().skip(30) { if let Err(e)=fs::remove_file(path) { eprintln!("Não foi possível remover backup antigo: {e}"); } }
+    }
+
+    pub fn backups(&self) -> io::Result<Vec<serde_json::Value>> {
+        let personal = fs::read_to_string(self.path.join("dados.json")).ok().and_then(|s| serde_json::from_str::<Value>(&s).ok())
+            .and_then(|v| v["personal"]["name"].as_str().map(str::to_owned));
+        let mut result = Vec::new();
+        for entry in fs::read_dir(self.path.join("backups"))? {
+            let entry = entry?; let name = entry.file_name().to_string_lossy().into_owned();
+            if !valid_backup_name(&name) || !name.starts_with("dados-") { continue; }
+            let meta = entry.metadata()?;
+            result.push(json!({"nome":name, "data":name[6..16], "tamanho":meta.len(), "perfil":personal}));
+        }
+        result.sort_by(|a,b| b["nome"].as_str().cmp(&a["nome"].as_str()));
+        Ok(result)
+    }
+
+    pub fn restore(&self, name: &str) -> io::Result<()> {
+        if !valid_backup_name(name) || !name.starts_with("dados-") { return Err(invalid("Nome de backup inválido.")); }
+        let source = self.path.join("backups").join(name);
+        let raw = fs::read_to_string(&source)?; validate(&raw)?;
+        let current = self.path.join("dados.json");
+        if current.exists() { let stamp=Local::now().format("%Y%m%d-%H%M%S"); atomic_copy(&current, &self.path.join("backups").join(format!("antes-de-restaurar-{stamp}.json")))?; }
+        let tmp = self.path.join("dados.restore.tmp"); fs::write(&tmp, raw)?; fs::rename(tmp, current)?; Ok(())
+    }
+
+    pub fn export(&self) -> io::Result<String> {
+        let dir = env::var_os("XDG_DOWNLOAD_DIR").map(PathBuf::from).filter(|p| p.is_absolute())
+            .or_else(|| env::var_os("HOME").map(|h| PathBuf::from(h).join("Downloads"))).ok_or_else(|| invalid("Pasta de downloads indisponível."))?;
+        fs::create_dir_all(&dir)?; let target=dir.join(format!("monk-tracker-{}.json", Local::now().format("%Y%m%d-%H%M")));
+        atomic_copy(&self.path.join("dados.json"), &target)?; Ok(target.to_string_lossy().into_owned())
     }
 }
 

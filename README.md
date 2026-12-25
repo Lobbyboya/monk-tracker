@@ -50,7 +50,7 @@ Monk Tracker usa o Trakt e não tem endosso ou certificação do Trakt.
 
 ## Dados locais
 
-O Monk Tracker mantém compatibilidade com os dados antigos do Ritmo e continua salvando as alterações no mesmo formato em `$XDG_DATA_HOME/ritmo/dados.json` ou, por padrão, em `~/.local/share/ritmo/dados.json`. Ambos os perfis ficam no mesmo arquivo, em texto simples. Cada gravação é validada e substitui atomicamente a anterior. Para fazer backup, feche o app e copie esse arquivo. Execute `monk-tracker check` com o app fechado para validar a estrutura dos perfis.
+O Monk Tracker mantém compatibilidade com os dados antigos do Ritmo e continua salvando as alterações no mesmo formato em `$XDG_DATA_HOME/ritmo/dados.json` ou, por padrão, em `~/.local/share/ritmo/dados.json`. Ambos os perfis ficam no mesmo arquivo, em texto simples. Cada gravação é validada e substitui atomicamente a anterior. Uma cópia diária é guardada em `backups/`, com retenção das 30 mais recentes; Ajustes permite restaurar ou exportar para Downloads. Use `monk-tracker check`, `monk-tracker backups` e `monk-tracker restore <nome>` com o app fechado.
 
 ## Compilar e instalar
 

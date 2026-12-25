@@ -7,10 +7,11 @@ const areaTypes = {
 };
 function preferences() {
   const demo=state.active==='demo';
-  const row=(label,detail,action,button)=>`<div class="setting"><div><h3>${label}</h3><p>${detail}</p></div><button class="secondary" data-do="${action}">${button}</button></div>`;
+  const row=(label,detail,action,button)=>`<div class="setting"><div><h3>${esc(label)}</h3><p>${esc(detail)}</p></div><button class="secondary" data-do="${esc(action)}">${esc(button)}</button></div>`;
   return `<section class="card prefs"><div class="monk-signature">Monk Tracker · Monk Mode</div><h1>Ajustes</h1>
     ${row(demo?'Perfil de demonstração':'Perfil pessoal',demo?'Os dados de exemplo da Sofia ficam separados do seu perfil.':'Os seus registros ficam salvos neste computador.','switch',demo?'Usar meu perfil':'Ver demonstração')}
-    ${row('Nome no painel',esc(db.name),'rename','Editar')}
+    ${row('Nome no painel',db.name,'rename','Editar')}
+    <div class="setting"><div><h3>Cópias de segurança</h3><p>Restaure ou exporte seus dados locais.</p></div><div><button class="secondary" data-do="backups">Restaurar</button><button class="secondary" data-do="export">Exportar cópia</button></div></div>
     <div class="setting">
       <div><h3 id="home-label">Tela inicial</h3>
         <p>Em Foco, veja só o resumo do dia, os hábitos, as tarefas e a agenda.</p></div>
@@ -23,6 +24,7 @@ function preferences() {
     ${row('Atalhos de teclado','Pressione ? para consultar os atalhos.','shortcuts','Ver atalhos')}
     </section>`;
 }
+function backupDialog(){const items=JSON.parse(prompt('ritmo:backups','')||'[]');if(!items.length)return notice('Nenhuma cópia encontrada.');modal('Cópias de segurança',items.map(x=>`<p><button type="button" class="secondary" data-restore="${esc(x.nome)}">${esc(x.data.split('-').reverse().join('/'))} · ${esc(x.nome)}</button></p>`).join(''),()=>{});editor.querySelectorAll('[data-restore]').forEach(b=>b.onclick=()=>confirmAction('Restaurar cópia?','O estado atual será guardado antes da restauração.',()=>{if(prompt('ritmo:restore',b.dataset.restore)==='ok')prompt('ritmo:restart','');}));}
 main.addEventListener('click', event => {
   const choice = event.target.closest('button[data-layout]');
   if (!choice || choice.getAttribute('aria-pressed') === 'true') return;
