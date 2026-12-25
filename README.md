@@ -10,7 +10,10 @@ Aplicativo de hábitos e organização pessoal em português para Linux. O execu
 
 O primeiro acesso mostra a rotina de Sofia. Em **Ajustes → Usar meu perfil**, digite seu nome para começar com os registros vazios. **Ver demonstração** volta aos exemplos sem apagar os dados pessoais. Em telas estreitas, use o botão de grade ao lado do menu.
 
-- **Hábitos**. Clique no círculo para avançar uma unidade. O clique depois da conclusão retira uma unidade. Use **Ver tudo** para editar, consultar sequências, mudar a data ou marcar um dia anterior. O painel mostra até sete hábitos.
+- **Hábitos**. Clique no círculo para avançar uma unidade. O clique depois da conclusão retira uma unidade. Use **Ver tudo** para editar, consultar sequências, mudar a data ou marcar um dia anterior. O painel mostra até sete hábitos devidos hoje, na ordem definida na página de hábitos.
+  - **Frequência**: todos os dias, dias da semana escolhidos ou de 1 a 6 vezes por semana (de segunda a domingo). Dias não programados não quebram a sequência, e um registro feito neles conta. Na meta semanal, a sequência é contada em semanas cumpridas, e a semana em andamento não a interrompe. O hábito deixa de ficar pendente quando a meta da semana é batida. Mudar a frequência não altera os registros, mas sequências e taxas passam a seguir a nova regra.
+  - **Ordem**: use as setas ao lado de cada hábito.
+  - **Arquivar**: no detalhe do hábito. Ele sai do painel e da lista, mantém o histórico e fica em **Arquivados**, de onde pode voltar. **Excluir** apaga também o histórico.
 - **Humor**. Arraste a barra ou use as setas para registrar o dia. Clique numa data para ver o histórico e adicionar anotações.
 - **Tarefas e agenda**. O filtro **Hoje** inclui pendências vencidas. **Todas** inclui também as futuras. Clique no nome para editar e no círculo para concluir. Selecione o dia na agenda para agendar um bloco.
 - **Finanças**. Registre despesas em reais, consulte os meses e configure o orçamento. As categorias têm metas próprias.

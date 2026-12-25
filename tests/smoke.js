@@ -126,4 +126,92 @@
       prompt('ritmo:quit','');
     }
   },100);
+
+  // Hábitos v2: roda já, antes do timer acima, e devolve os dados como estavam.
+  if(state.active==='demo') {
+    const snapshot=JSON.stringify(state);
+    try {
+      const t=today(), monday=shift(t,-((new Date(t+'T12:00:00').getDay()+6)%7));
+      const weekday=iso=>new Date(iso+'T12:00:00').getDay();
+      const mark={n:1,g:1};
+      const stats=()=>Array.from(main.querySelectorAll('.hab-detail .hab-stat'),el=>[el.querySelector('b').textContent,el.querySelector('span').textContent]);
+      const cardIds=()=>Array.from(main.querySelectorAll('.hab-card .hab-toggle'),el=>el.dataset.habId);
+      db.habits=[];
+      go('habits');
+
+      // Dias da semana: ontem não é programado e não quebra a sequência.
+      click('[data-hab-act="new"]');
+      submit({name:'Dias',frequency:'weekdays',days:[weekday(shift(t,-2)),weekday(t)].join(',')});
+      const fixed=db.habits[0];
+      assert(fixed.schedule.type==='weekdays' && fixed.schedule.days.length===2,'Salvar dias da semana');
+      fixed.created=shift(t,-2);
+      fixed.log={[shift(t,-2)]:mark};
+      save();
+      assert(stats()[0][0]==='1' && stats()[2][0]==='50%','Sequência em dias da semana');
+      assert(Habits.remaining()===1,'Pendente em dia programado');
+      fixed.schedule={type:'weekdays',days:[weekday(shift(t,-2))]};
+      save();
+      assert(stats()[0][0]==='1' && Habits.remaining()===0,'Dia não programado');
+      fixed.schedule.days.push(weekday(t));
+      save();
+
+      click('[data-hab-act="edit"]');
+      for(const button of editor.querySelectorAll('[data-hab-act="day"][aria-pressed="true"]')) button.click();
+      assert(!editor.querySelector('form').checkValidity(),'Exigir um dia');
+      closeModal();
+
+      // Meta semanal: três semanas cumpridas; a atual, em aberto, não quebra.
+      click('[data-hab-act="new"]');
+      submit({name:'Semanal',frequency:'weekly',times:'2'});
+      const weekly=db.habits[1];
+      assert(weekly.schedule.type==='weekly' && weekly.schedule.times===2,'Salvar meta semanal');
+      weekly.created=shift(monday,-21);
+      for(const week of [1,2,3]) for(const day of [0,1]) weekly.log[shift(monday,day-7*week)]={n:1,g:1};
+      save();
+      assert(stats()[0].join(' ')==='3 semanas seguidas','Sequência semanal');
+      assert(Habits.remaining()===2,'Pendente na semana');
+      const history=JSON.stringify(weekly.log);
+      click('[data-hab-act="edit"]');submit({times:'1'});
+      assert(JSON.stringify(db.habits[1].log)===history,'Frequência não altera o histórico');
+      go('home');
+      click(`.hab-card [data-hab-id="${weekly.id}"]`);
+      assert(Habits.remaining()===1 && cardIds().includes(weekly.id),'Meta semanal batida hoje');
+      go('habits');
+      assert(stats()[0].join(' ')==='4 semanas seguidas','Semana atual cumprida');
+
+      // Ordem do cartão.
+      go('home');
+      assert(cardIds().join()===[fixed.id,weekly.id].join(),'Ordem inicial');
+      go('habits');
+      click(`[data-hab-act="move"][data-hab-id="${weekly.id}"][data-hab-step="-1"]`);
+      go('home');
+      assert(cardIds().join()===[weekly.id,fixed.id].join(),'Reordenar');
+
+      // Arquivar tira do painel e preserva o log.
+      go('habits');
+      click(`[data-hab-act="select"][data-hab-id="${fixed.id}"]`);
+      const log=JSON.stringify(fixed.log);
+      click('.hab-detail [data-hab-act="archive"]');
+      assert(fixed.archived===t && JSON.stringify(fixed.log)===log,'Arquivar');
+      assert(Habits.remaining()===0,'Arquivado não fica pendente');
+      assert(!main.querySelector(`.hab-list [data-hab-id="${fixed.id}"]`),'Fora da lista principal');
+      click('[data-hab-act="toggle-archived"]');
+      assert(main.querySelector(`.hab-archived [data-hab-id="${fixed.id}"]`),'Seção Arquivados');
+      click('[data-hab-act="toggle-archived"]');
+      go('home');
+      assert(!cardIds().includes(fixed.id),'Arquivado fora do painel');
+      go('habits');
+      click('.hab-detail [data-hab-act="archive"]');
+      assert(!('archived' in fixed),'Desarquivar');
+    } catch(error) {
+      console.error('RITMO_FAIL',error.message,error.stack);
+    } finally {
+      if(editor.open) closeModal();
+      state=JSON.parse(snapshot);
+      db=state[state.active];
+      save();
+      undoStack.length=redoStack.length=0;
+      go('home');
+    }
+  }
 })();

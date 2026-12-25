@@ -106,6 +106,12 @@ button.hab-dot:hover { background: #45464c; }
 .hab-row-main b { color: #17181b; overflow-wrap: anywhere; font-size: 14px; font-weight: 600; }
 .hab-row-main span { font-size: 12px; color: #686b72; }
 .hab-stepper { display: flex; gap: 6px; }
+.hab-order { display: grid; flex: none; gap: 2px; }
+.hab-order button { display: grid; place-items: center; width: 24px; height: 22px; padding: 0; border-radius: 8px; color: #686b72; cursor: pointer; }
+.hab-order button:not(:disabled):hover { background: #e9eaed; color: #17181b; }
+.hab-archived h2 { margin-top: 12px; font-size: 16px; font-weight: 600; letter-spacing: -.3px; }
+.hab-page .hab-about { margin: -6px 0 14px; font-size: 12px; color: #686b72; }
+.hab-cell.is-off-day { background: none; font-weight: 500; color: #9a9da4; }
 
 .hab-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-bottom: 18px; }
 .hab-stat b { display: block; font-size: 22px; font-weight: 700; letter-spacing: -.6px; }
@@ -155,6 +161,9 @@ button.hab-dot:hover { background: #45464c; }
 
 /* Formulário */
 .hab-form { display: grid; gap: 16px; }
+.hab-form [hidden] { display: none; }
+.hab-pick-days button { flex: 1; min-width: 40px; padding: 8px 0; border: 1.5px solid #e7e8eb; border-radius: 12px; font-size: 12px; font-weight: 600; color: #55585f; cursor: pointer; }
+.hab-pick-days [aria-pressed="true"] { border-color: #17181b; background: #17181b; color: #fff; }
 .hab-field { display: grid; gap: 8px; }
 .hab-field > span { font-size: 13px; font-weight: 600; }
 .hab-form-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr); gap: 12px; }

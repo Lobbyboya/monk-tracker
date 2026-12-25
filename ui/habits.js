@@ -1,6 +1,8 @@
 /* Ritmo: hábitos e humor. Script clássico; depende dos globais de app.js.
-   db.habits: [{ id, name, emoji, color, target, unit, created, log: { iso: { n, g } } }]
+   db.habits: [{ id, name, emoji, color, target, unit, created, log: { iso: { n, g } }, schedule?, archived? }]
               n = quantidade feita no dia, g = meta vigente naquele dia
+              schedule = { type: 'weekdays', days: [0-6] } ou { type: 'weekly', times: 1-6 }; ausente = diário
+              archived = data ISO do arquivamento; a ordem do array é a ordem de exibição
    db.moods:  { iso: { v, note } }, com v de 0 (ótimo) a 100 (péssimo) */
 (function () {
   'use strict';
@@ -10,14 +12,17 @@
   const MOODS = [['😊', 'Ótimo'], ['🙂', 'Bem'], ['😐', 'Neutro'], ['😕', 'Mal'], ['😣', 'Péssimo']];
   const MONTHS = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
   const WEEK = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
+  const WEEKDAYS = ['Domingo', 'Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado'];
+  const FROM_MONDAY = [1, 2, 3, 4, 5, 6, 0];
 
   // Estado de tela. null = acompanha o dia atual, inclusive após a meia-noite.
-  let habitDate = null, habitMonth = null, habitId = null;
+  let habitDate = null, habitMonth = null, habitId = null, showArchived = false;
   let moodDate = null, moodMonth = null;
   const drafts = {};
 
   /* ---------- utilidades ---------- */
   const habits = () => db.habits || (db.habits = []);
+  const current = () => habits().filter(h => !h.archived);
   const moods = () => db.moods || (db.moods = {});
   const find = id => habits().find(h => h.id === id);
   const parse = iso => { const [y, m, d] = iso.split('-').map(Number); return new Date(y, m - 1, d); };
@@ -38,10 +43,46 @@
     return Array.from({ length: total }, (_, i) => i < lead || i >= lead + days ? null : ym + '-' + pad(i - lead + 1));
   }
 
+  /* ---------- hábitos: frequência ---------- */
+  /** Frequência normalizada; qualquer valor ausente ou inválido vale como diário. */
+  function frequency(h) {
+    const s = h.schedule || {};
+    if (s.type === 'weekdays' && Array.isArray(s.days) && s.days.length) return { type: 'weekdays', days: s.days };
+    if (s.type === 'weekly' && s.times >= 1) return { type: 'weekly', times: Math.min(6, Math.round(s.times)) };
+    return { type: 'daily' };
+  }
+
+  function describe(h) {
+    const f = frequency(h);
+    if (f.type === 'weekly') return f.times + 'x por semana';
+    if (f.type === 'weekdays') return cap(FROM_MONDAY.filter(d => f.days.includes(d)).map(d => WEEK[d]).join(', '));
+    return 'Todos os dias';
+  }
+
+  const scheduled = (h, iso) => { const f = frequency(h); return f.type !== 'weekdays' || f.days.includes(parse(iso).getDay()); };
+  // Semanas começam na segunda-feira.
+  const weekStart = iso => shift(iso, -((parse(iso).getDay() + 6) % 7));
+
   /* ---------- hábitos: dados ---------- */
   const entry = (h, iso) => (h.log && h.log[iso]) || { n: 0, g: h.target };
   const done = (h, iso) => { const e = entry(h, iso); return e.n >= e.g; };
-  const activeOn = iso => habits().filter(h => h.created <= iso);
+
+  /** Dias concluídos da semana de iso, sem passar de `until`. */
+  function weekCount(h, iso, until) {
+    const start = weekStart(iso);
+    return Array.from({ length: 7 }, (_, i) => shift(start, i)).filter(d => d <= until && done(h, d)).length;
+  }
+
+  // Semanal: devido enquanto os dias anteriores da semana não bateram a meta.
+  // O próprio dia não conta, para o hábito não sumir do painel ao ser marcado.
+  function due(h, iso) {
+    const f = frequency(h);
+    return f.type === 'weekly' ? weekCount(h, iso, shift(iso, -1)) < f.times : scheduled(h, iso);
+  }
+
+  const dueToday = () => current().filter(h => due(h, today()));
+  // Um registro fora da programação também conta no dia.
+  const activeOn = iso => current().filter(h => h.created <= iso && (due(h, iso) || done(h, iso)));
 
   function setCount(h, iso, n) {
     if (iso > today()) return;
@@ -53,21 +94,64 @@
     save();
   }
 
-  function stats(h) {
-    const t = today();
-    const list = Object.keys(h.log || {}).filter(d => d <= t && done(h, d)).sort();
+  const doneDays = h => Object.keys(h.log || {}).filter(d => d <= today() && done(h, d)).sort();
+  const percent = (hit, span) => span ? Math.round(hit / span * 100) : 0;
+
+  /** Há algum dia programado entre a e b, sem contar as pontas? */
+  function missed(h, a, b) {
+    for (let d = shift(a, 1); d < b; d = shift(d, 1)) if (scheduled(h, d)) return true;
+    return false;
+  }
+
+  function dayStats(h) {
+    const t = today(), list = doneDays(h);
     let best = 0, run = 0, prev = null;
-    list.forEach(d => { run = prev && shift(prev, 1) === d ? run + 1 : 1; best = Math.max(best, run); prev = d; });
+    list.forEach(d => { run = prev && !missed(h, prev, d) ? run + 1 : 1; best = Math.max(best, run); prev = d; });
     // O dia de hoje ainda em aberto não quebra a sequência.
-    const current = prev === t || prev === shift(t, -1) ? run : 0;
+    const streak = prev && !missed(h, prev, t) ? run : 0;
     let span = 0, hit = 0;
     for (let i = 0; i < 30; i++) {
       const d = shift(t, -i);
       if (d < h.created) break;
+      if (!scheduled(h, d)) continue;
       span++;
       if (done(h, d)) hit++;
     }
-    return { best, current, rate: span ? Math.round(hit / span * 100) : 0, total: list.length };
+    return { best, current: streak, rate: percent(hit, span), total: list.length };
+  }
+
+  /** Sequências e taxa medidas em semanas que bateram a meta. */
+  function weekStats(h, times) {
+    const t = today(), now = weekStart(t), list = doneDays(h), count = {};
+    list.forEach(d => { const w = weekStart(d); count[w] = (count[w] || 0) + 1; });
+    const met = w => (count[w] || 0) >= times;
+    let best = 0, run = 0, prev = null;
+    Object.keys(count).filter(met).sort().forEach(w => { run = prev && shift(prev, 7) === w ? run + 1 : 1; best = Math.max(best, run); prev = w; });
+    // A semana em andamento não quebra a sequência.
+    const streak = prev === now || prev === shift(now, -7) ? run : 0;
+    let span = 0, hit = 0;
+    for (let w = now; w >= shift(t, -29); w = shift(w, -7)) {
+      // Semana em andamento ou anterior à criação só entra se bateu a meta.
+      if (met(w)) { span++; hit++; } else if (w < now && w >= h.created) span++;
+    }
+    return { best, current: streak, rate: percent(hit, span), total: list.length };
+  }
+
+  function stats(h) {
+    const f = frequency(h);
+    return f.type === 'weekly' ? weekStats(h, f.times) : dayStats(h);
+  }
+
+  function streakText(h, n) {
+    return frequency(h).type === 'weekly' ? plural(n, 'semana seguida', 'semanas seguidas') : plural(n, 'dia seguido', 'dias seguidos');
+  }
+
+  function move(id, step) {
+    const visible = current(), other = visible[visible.findIndex(h => h.id === id) + step];
+    const list = habits(), from = list.findIndex(h => h.id === id), to = list.indexOf(other);
+    if (from < 0 || to < 0) return;
+    [list[from], list[to]] = [list[to], list[from]];
+    save();
   }
 
   /* ---------- hábitos: peças ---------- */
@@ -87,11 +171,11 @@
   }
 
   function card() {
-    const t = today(), all = habits(), extra = all.length - 7;
+    const t = today(), list = dueToday(), extra = list.length - 7;
     return `<section class="card hab-card" aria-label="Hábitos de hoje">
-      <header class="hab-card-head"><h2>Hábitos</h2><span>${all.filter(h => done(h, t)).length}/${all.length} hoje</span>
+      <header class="hab-card-head"><h2>Hábitos</h2><span>${list.filter(h => done(h, t)).length}/${list.length} hoje</span>
         <button type="button" data-hab-act="open-habits">${extra > 0 ? `Ver mais ${extra}` : 'Ver tudo'}<i aria-hidden="true">→</i></button></header>
-      <div class="hab-card-grid">${all.slice(0, 7).map(h => toggleButton(h, t)).join('')}
+      <div class="hab-card-grid">${list.slice(0, 7).map(h => toggleButton(h, t)).join('')}
         <button type="button" class="hab-new" data-hab-act="new" aria-label="Novo hábito" title="Novo hábito">${icon('plus', 16)}</button></div>
     </section>`;
   }
@@ -107,8 +191,34 @@
   const weekHead = () => WEEK.map(d => `<span class="hab-dow" aria-hidden="true">${d}</span>`).join('');
 
   /* ---------- hábitos: tela ---------- */
+  function row(h, sel, selected, index, count) {
+    const e = entry(h, sel), s = stats(h), f = frequency(h);
+    let amount = e.g > 1 ? `${e.n} de ${e.g}${h.unit ? ' ' + esc(h.unit) : ''}` : e.n ? 'Feito' : 'Pendente';
+    if (!e.n && !due(h, sel)) amount = f.type === 'weekly' ? 'Meta da semana batida' : 'Não programado';
+    const week = f.type === 'weekly' ? ` · ${weekCount(h, sel, today())} de ${f.times} na semana` : '';
+    const controls = e.g > 1 ? `<div class="hab-stepper">
+        <button type="button" class="round" data-hab-act="step" data-hab-step="-1" data-hab-id="${esc(h.id)}" data-hab-date="${sel}" aria-label="Diminuir ${esc(h.name)}"${e.n ? '' : ' disabled'}>${icon('minus', 14)}</button>
+        <button type="button" class="round" data-hab-act="step" data-hab-step="1" data-hab-id="${esc(h.id)}" data-hab-date="${sel}" aria-label="Aumentar ${esc(h.name)}"${e.n >= e.g ? ' disabled' : ''}>${icon('plus', 14)}</button></div>` : '';
+    const arrow = (step, glyph, label, off) => `<button type="button" data-hab-act="move" data-hab-step="${step}" data-hab-id="${esc(h.id)}" aria-label="${label} ${esc(h.name)}" title="${label}"${off ? ' disabled' : ''}>${icon(glyph, 14)}</button>`;
+    return `<li class="hab-row${selected ? ' is-selected' : ''}">${toggleButton(h, sel)}
+      <button type="button" class="hab-row-main" data-hab-act="select" data-hab-id="${esc(h.id)}" aria-label="Ver histórico de ${esc(h.name)}"><b>${esc(h.name)}</b>
+        <span>${amount}${week}${s.current ? ` · ${streakText(h, s.current)}` : ''}</span></button>${controls}
+      <div class="hab-order">${arrow(-1, 'chevron-up', 'Mover para cima', index === 0)}${arrow(1, 'chevron-down', 'Mover para baixo', index === count - 1)}</div></li>`;
+  }
+
+  function archivedSection(list, shown) {
+    if (!list.length) return '';
+    const items = list.map(h => `<li class="hab-row${h === shown ? ' is-selected' : ''}">
+      <button type="button" class="hab-row-main" data-hab-act="select" data-hab-id="${esc(h.id)}" aria-label="Ver histórico de ${esc(h.name)}"><b>${esc(h.name)}</b>
+        <span>Arquivado em ${shortDate(String(h.archived))}</span></button></li>`);
+    return `<section class="card hab-panel hab-archived">
+      <button type="button" class="hab-link" data-hab-act="toggle-archived" aria-expanded="${showArchived}">${showArchived ? 'Ocultar' : 'Mostrar'} arquivados (${list.length})</button>
+      ${showArchived ? `<h2>Arquivados</h2><ul class="hab-list">${items.join('')}</ul>` : ''}
+    </section>`;
+  }
+
   function page() {
-    const t = today(), sel = habitDate || t, all = habits();
+    const t = today(), sel = habitDate || t, all = habits(), visible = current();
     const active = activeOn(sel), ok = active.filter(h => done(h, sel)).length;
     const start = shift(sel, -parse(sel).getDay()), nextWeek = shift(start, 7);
     const week = Array.from({ length: 7 }, (_, i) => {
@@ -118,17 +228,8 @@
         <span>${WEEK[i]}</span><b>${+d.slice(8)}</b><i><em style="width:${pct}%"></em></i></button>`;
     }).join('');
 
-    const current = find(habitId) || all[0];
-    const rows = all.map(h => {
-      const e = entry(h, sel), s = stats(h);
-      const amount = e.g > 1 ? `${e.n} de ${e.g}${h.unit ? ' ' + esc(h.unit) : ''}` : e.n ? 'Feito' : 'Pendente';
-      const controls = e.g > 1 ? `<div class="hab-stepper">
-          <button type="button" class="round" data-hab-act="step" data-hab-step="-1" data-hab-id="${esc(h.id)}" data-hab-date="${sel}" aria-label="Diminuir ${esc(h.name)}"${e.n ? '' : ' disabled'}>${icon('minus', 14)}</button>
-          <button type="button" class="round" data-hab-act="step" data-hab-step="1" data-hab-id="${esc(h.id)}" data-hab-date="${sel}" aria-label="Aumentar ${esc(h.name)}"${e.n >= e.g ? ' disabled' : ''}>${icon('plus', 14)}</button></div>` : '';
-      return `<li class="hab-row${h === current ? ' is-selected' : ''}">${toggleButton(h, sel)}
-        <button type="button" class="hab-row-main" data-hab-act="select" data-hab-id="${esc(h.id)}" aria-label="Ver histórico de ${esc(h.name)}"><b>${esc(h.name)}</b>
-          <span>${amount}${s.current ? ` · ${plural(s.current, 'dia seguido', 'dias seguidos')}` : ''}</span></button>${controls}</li>`;
-    });
+    const shown = find(habitId) || visible[0];
+    const rows = visible.map((h, i) => row(h, sel, h === shown, i, visible.length));
 
     return `<div class="hab-page">
       <header class="hab-page-head"><div><h1>Hábitos</h1><p>${longDate(sel)} · ${ok} de ${active.length} concluídos</p></div>
@@ -138,41 +239,56 @@
         <div class="hab-days">${week}</div>
         <button type="button" class="round" data-hab-act="habit-date" data-hab-date="${shift(sel, 7) > t ? t : shift(sel, 7)}" aria-label="Próxima semana"${nextWeek > t ? ' disabled' : ''}>${icon('chevron-right', 15)}</button>
       </section>
-      ${all.length ? `<div class="hab-cols"><section class="card hab-panel"><div class="hab-panel-head"><h2>${longDate(sel)}</h2>${sel === t ? '' : '<button type="button" class="hab-link" data-hab-act="habit-date">Voltar para hoje</button>'}</div>
-          <ul class="hab-list">${rows.join('')}</ul></section>${detail(current)}</div>`
+      ${all.length ? `<div class="hab-cols"><div class="hab-stack"><section class="card hab-panel"><div class="hab-panel-head"><h2>${longDate(sel)}</h2>${sel === t ? '' : '<button type="button" class="hab-link" data-hab-act="habit-date">Voltar para hoje</button>'}</div>
+          ${rows.length ? `<ul class="hab-list">${rows.join('')}</ul>` : '<p class="hab-hint">Nenhum hábito ativo.</p>'}</section>
+          ${archivedSection(all.filter(h => h.archived), shown)}</div>${shown ? detail(shown) : ''}</div>`
         : `<section class="card hab-panel hab-empty"><h2>Nenhum hábito ainda</h2><p>Crie o primeiro e marque aqui cada dia em que ele acontecer.</p></section>`}
     </div>`;
   }
 
   function detail(h) {
-    const t = today(), ym = habitMonth || t.slice(0, 7), s = stats(h);
+    const t = today(), ym = habitMonth || t.slice(0, 7), s = stats(h), f = frequency(h), weekly = f.type === 'weekly';
     const cells = monthCells(ym).map(d => {
       if (!d) return '<span></span>';
-      const e = entry(h, d), ok = e.n >= e.g;
-      const state = d > t ? 'futuro' : ok ? 'feito' : e.n ? `${e.n} de ${e.g}` : 'não feito';
-      return `<button type="button" class="hab-cell${ok ? ' is-done' : e.n ? ' is-partial' : ''}${d === t ? ' is-today' : ''}" data-hab-act="mark" data-hab-id="${esc(h.id)}" data-hab-date="${d}" aria-pressed="${ok}" aria-label="${longDate(d)}: ${state}" title="${shortDate(d)} · ${state}"${d > t ? ' disabled' : ''}>${+d.slice(8)}</button>`;
+      const e = entry(h, d), ok = e.n >= e.g, off = !e.n && !scheduled(h, d);
+      const state = d > t ? 'futuro' : ok ? 'feito' : e.n ? `${e.n} de ${e.g}` : off ? 'não programado' : 'não feito';
+      return `<button type="button" class="hab-cell${ok ? ' is-done' : e.n ? ' is-partial' : off ? ' is-off-day' : ''}${d === t ? ' is-today' : ''}" data-hab-act="mark" data-hab-id="${esc(h.id)}" data-hab-date="${d}" aria-pressed="${ok}" aria-label="${longDate(d)}: ${state}" title="${shortDate(d)} · ${state}"${d > t ? ' disabled' : ''}>${+d.slice(8)}</button>`;
     }).join('');
+    const about = [describe(h)];
+    if (weekly) about.push(`${weekCount(h, t, t)} de ${f.times} nesta semana`);
+    if (h.archived) about.push('Arquivado em ' + shortDate(String(h.archived)));
+    const streaks = weekly
+      ? stat(s.current, s.current === 1 ? 'semana seguida' : 'semanas seguidas') + stat(s.best, 'recorde de semanas')
+      : stat(s.current, 'sequência atual') + stat(s.best, 'melhor sequência');
     return `<section class="card hab-panel hab-detail" style="--hab-c:${esc(h.color)}" aria-label="Histórico de ${esc(h.name)}">
       <div class="hab-panel-head"><span class="hab-emoji" aria-hidden="true">${habitIcon(h.emoji)}</span><h2>${esc(h.name)}</h2>
         <button type="button" class="round" data-hab-act="edit" data-hab-id="${esc(h.id)}" aria-label="Editar hábito" title="Editar">${icon('pencil', 14)}</button>
         <button type="button" class="round" data-hab-act="delete" data-hab-id="${esc(h.id)}" aria-label="Excluir hábito" title="Excluir">${icon('trash-2', 14)}</button></div>
-      <div class="hab-stats">${stat(s.current, 'sequência atual')}${stat(s.best, 'melhor sequência')}${stat(s.rate + '%', 'últimos 30 dias')}${stat(s.total, 'dias no total')}</div>
+      <p class="hab-about">${about.join(' · ')}</p>
+      <div class="hab-stats">${streaks}${stat(s.rate + '%', 'últimos 30 dias')}${stat(s.total, 'dias no total')}</div>
       <div class="hab-panel-head hab-month"><h3>${monthTitle(ym)}</h3>${monthNav('habit', ym)}</div>
       <div class="hab-calendar">${weekHead()}${cells}</div>
-      <p class="hab-hint">Clique em um dia para marcar ou desmarcar.</p>
+      <div class="hab-actions"><span class="hab-hint">Clique em um dia para marcar ou desmarcar.</span>
+        <button type="button" class="hab-link" data-hab-act="archive" data-hab-id="${esc(h.id)}">${h.archived ? 'Desarquivar' : 'Arquivar'}</button></div>
     </section>`;
   }
 
   /* ---------- hábitos: formulário ---------- */
   function habitForm(h) {
     const v = h || { name: '', emoji: EMOJIS[0], color: COLORS[habits().length % COLORS.length][0], target: 1, unit: '' };
+    const f = frequency(v), days = f.days || [1, 2, 3, 4, 5];
     const pick = (value, on, body, label, style) => `<button type="button" data-hab-act="pick" data-hab-value="${esc(value)}" aria-pressed="${on}" aria-label="${esc(label)}"${style || ''}>${body}</button>`;
-    modal(h ? 'Editar hábito' : 'Novo hábito', `<div class="hab-form">
+    const option = (value, label) => `<option value="${value}"${f.type === value ? ' selected' : ''}>${label}</option>`;
+    const form = modal(h ? 'Editar hábito' : 'Novo hábito', `<div class="hab-form">
       <label>Nome<input name="name" required maxlength="60" pattern=".*\\S.*" title="Dê um nome ao hábito" autocomplete="off" placeholder="Ex.: Beber água" value="${esc(v.name)}"></label>
       <div class="hab-field"><span>Ícone</span><div class="hab-picks hab-pick-emoji" role="group" aria-label="Ícone"><input type="hidden" name="emoji" value="${esc(v.emoji)}">
         ${EMOJIS.map(e => pick(e, e === v.emoji, habitIcon(e), 'Ícone ' + e)).join('')}</div></div>
       <div class="hab-field"><span>Cor</span><div class="hab-picks hab-pick-color" role="group" aria-label="Cor"><input type="hidden" name="color" value="${esc(v.color)}">
         ${COLORS.map(([c, n]) => pick(c, c === v.color, '', n, ` style="--hab-c:${c}" title="${n}"`)).join('')}</div></div>
+      <label>Frequência<select name="frequency">${option('daily', 'Todos os dias')}${option('weekdays', 'Dias da semana')}${option('weekly', 'Vezes por semana')}</select></label>
+      <div class="hab-field" data-hab-when="weekdays"><span>Dias</span><div class="hab-picks hab-pick-days" role="group" aria-label="Dias da semana"><input type="hidden" name="days" value="${esc(days.join(','))}">
+        ${FROM_MONDAY.map(d => `<button type="button" data-hab-act="day" data-hab-value="${d}" aria-pressed="${days.includes(d)}" aria-label="${WEEKDAYS[d]}">${WEEK[d]}</button>`).join('')}</div></div>
+      <label data-hab-when="weekly">Vezes por semana (1 a 6)<input name="times" type="number" min="1" max="6" step="1" required value="${esc(f.times || 3)}"></label>
       <div class="hab-form-row"><label>Meta por dia<input name="target" type="number" min="1" max="999" step="1" required value="${esc(v.target)}"></label>
         <label>Unidade (opcional)<input name="unit" maxlength="20" autocomplete="off" placeholder="copos, páginas, minutos" value="${esc(v.unit)}"></label></div>
     </div>`, data => {
@@ -182,21 +298,36 @@
         name, emoji: data.emoji || EMOJIS[0], color: data.color || COLORS[0][0],
         target: Math.max(1, Math.min(999, Math.round(+data.target) || 1)), unit: String(data.unit || '').trim()
       };
+      const schedule = data.frequency === 'weekdays' ? { type: 'weekdays', days: String(data.days).split(',').map(Number) }
+        : data.frequency === 'weekly' ? { type: 'weekly', times: Math.max(1, Math.min(6, Math.round(+data.times) || 1)) } : null;
       if (h) {
         // Busca de novo: db pode ter sido recarregado enquanto o formulário estava aberto.
         const live = find(h.id);
         if (!live) return;
         Object.assign(live, next);
+        if (schedule) live.schedule = schedule; else delete live.schedule;
         // A nova meta vale de hoje em diante; dias anteriores mantêm a meta da época.
         const e = live.log && live.log[today()];
         if (e) { e.g = next.target; e.n = Math.min(e.n, e.g); }
       } else {
         const created = Object.assign({ id: uid(), created: today(), log: {} }, next);
+        if (schedule) created.schedule = schedule;
         habits().push(created);
         habitId = created.id;
       }
       save();
     }, h ? 'Salvar' : 'Criar hábito');
+
+    // Mostra só os controles da frequência escolhida; os ocultos ficam fora da validação.
+    const sync = () => {
+      const type = form.elements.frequency.value;
+      form.querySelectorAll('[data-hab-when]').forEach(el => { el.hidden = el.dataset.habWhen !== type; });
+      form.elements.times.disabled = type !== 'weekly';
+      form.elements.frequency.setCustomValidity(type === 'weekdays' && !form.elements.days.value ? 'Escolha pelo menos um dia.' : '');
+    };
+    form.addEventListener('input', sync);
+    form.addEventListener('change', sync);
+    sync();
   }
 
   /* ---------- humor: dados ---------- */
@@ -295,6 +426,20 @@
         save();
       });
     },
+    archive(d) {
+      const h = find(d.habId); if (!h) return;
+      if (h.archived) delete h.archived; else h.archived = today();
+      habitId = h.id;
+      save();
+    },
+    'toggle-archived'() { showArchived = !showArchived; render(); },
+    move(d) {
+      move(d.habId, +d.habStep);
+      // Na ponta da lista o botão usado fica desativado: passa o foco para o outro.
+      const same = `[data-hab-act="move"][data-hab-id="${CSS.escape(d.habId)}"]`;
+      refocus(`${same}[data-hab-step="${+d.habStep}"]:not(:disabled)`);
+      refocus(`${same}:not(:disabled)`);
+    },
     toggle(d) {
       // Soma um até a meta; se já estava completo, desfaz a última marcação.
       const h = find(d.habId); if (!h) return;
@@ -319,6 +464,12 @@
       const group = el.closest('.hab-picks');
       group.querySelector('input').value = d.habValue;
       group.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b === el));
+    },
+    day(d, el) {
+      el.setAttribute('aria-pressed', el.getAttribute('aria-pressed') !== 'true');
+      const group = el.closest('.hab-picks'), input = group.querySelector('input');
+      input.value = Array.from(group.querySelectorAll('[aria-pressed="true"]'), b => b.dataset.habValue).join(',');
+      input.dispatchEvent(new Event('input', { bubbles: true }));
     }
   };
 
@@ -401,5 +552,5 @@
     };
   }
 
-  window.Habits = { seed, card, moodCard, page, moodPage, remaining: () => habits().filter(h => !done(h, today())).length, add: () => habitForm() };
+  window.Habits = { seed, card, moodCard, page, moodPage, remaining: () => dueToday().filter(h => !done(h, today())).length, add: () => habitForm() };
 })();
