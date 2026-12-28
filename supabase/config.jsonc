@@ -1,0 +1,13 @@
+{
+  // Só o que o Monk Tracker precisa. O que não está aqui não é alterado no projeto por `supabase config push`.
+  "$schema": "https://supabase.com/schemas/config/v1.json",
+  "project_id": "monk-tracker",
+  "auth": {
+    "site_url": "http://localhost:5173",
+    // Páginas que podem receber o link de entrada: a extensão (ID fixado pela `key` do manifest) e o desenvolvimento local.
+    "additional_redirect_urls": [
+      "chrome-extension://nbmakkcchjdailncjgdlbgmhgcdoiddg/callback.html",
+      "http://localhost:5173/callback.html"
+    ]
+  }
+}

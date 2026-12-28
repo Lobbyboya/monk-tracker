@@ -1,0 +1,59 @@
+/* Grid do painel. O espaço entre os módulos fica dentro de cada um, para as contas usarem só as linhas do grid. */
+.board { position: relative; margin: 0 -7px; }
+.board::before { content: ''; position: absolute; inset: 0; border-radius: 12px; opacity: 0; transition: opacity .15s; pointer-events: none;
+  background-image: linear-gradient(90deg, #396ee626 1px, transparent 1px), linear-gradient(#396ee61a 1px, transparent 1px);
+  background-size: calc(100% / var(--columns)) 100%, 100% var(--row); }
+.board.is-moving::before { opacity: 1; }
+.module { position: absolute; padding: 7px; }
+.module > .card.card, .module > .quick { width: 100%; height: 100%; min-height: 0; margin: 0; }
+.module > .card.card { overflow: hidden auto; scrollbar-width: thin; box-shadow: 0 8px 21px #14243508; }
+.module > .card.hab-mood { box-shadow: 0 15px 30px #11121720; }
+.is-moving, .is-moving * { cursor: grabbing !important; user-select: none; -webkit-user-select: none; }
+.is-moving .module:not(.is-held) { transition: left .18s ease, top .18s ease; }
+.module.is-held { z-index: 4; }
+.module.is-held > .card { box-shadow: 0 22px 50px #14243533; }
+.module-ghost { position: absolute; padding: 7px; }
+.module-ghost::before { content: ''; display: block; height: 100%; border: 2px dashed #396ee6; border-radius: 24px; background: #396ee61a; }
+
+/* Controles: aparecem ao passar o mouse ou com o teclado. */
+.module-tools { position: absolute; top: -4px; left: 50%; z-index: 2; display: flex; padding: 2px; border: 1px solid #dfe1e6; border-radius: 20px; background: #fff; box-shadow: 0 4px 12px #1424351f; opacity: 0; transform: translateX(-50%); transition: opacity .12s; }
+.module-tools button { display: grid; place-items: center; width: 26px; height: 18px; border-radius: 14px; color: #686b73; }
+.module-tools button:hover { background: #f1f2f5; color: #111216; }
+.module-grip { cursor: grab; touch-action: none; }
+.module-grip svg { rotate: 90deg; }
+.module-size { position: absolute; right: 7px; bottom: 7px; width: 22px; height: 22px; opacity: 0; cursor: nwse-resize; touch-action: none; transition: opacity .12s; }
+.module-size::after { content: ''; position: absolute; right: 6px; bottom: 6px; width: 9px; height: 9px; border: solid #8b8f98; border-width: 0 2.5px 2.5px 0; border-bottom-right-radius: 8px; }
+.module:is(:hover, :focus-within) > .module-size, .module:hover > .module-tools, .module-tools:focus-within { opacity: 1; }
+.is-moving .module > .module-tools { opacity: 0; }
+@media (hover: none) { .module > .module-tools, .module > .module-size { opacity: .75; } }
+
+/* O conteúdo acompanha a altura do módulo. */
+.module > .quick { gap: 9px; }
+.module > .quick button { height: auto; min-height: 0; }
+.module > .hab-mood { display: flex; flex-direction: column; }
+.module > .hab-mood > * { flex: none; }
+.module > .hab-mood > .hab-dots { flex: 1; height: auto; min-height: 115px; }
+.module > .pl-task-card { grid-template-rows: minmax(0, 1fr); }
+.module > .pl-task-card .pl-preview-rows { height: 100%; }
+.module > .pl-agenda-card { display: flex; flex-direction: column; }
+.module > .pl-agenda-card > * { flex: none; }
+.module > .pl-agenda-card > .pl-blocks { flex: 1; min-height: 48px; max-height: none; }
+.board-empty { padding: 60px 20px; text-align: center; color: var(--grey); }
+.board-empty button { color: var(--blue); font-weight: 650; }
+
+.module-list { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
+.module-list button { padding: 7px 13px; border: 1px solid #e1e3e7; border-radius: 20px; font-size: 12px; font-weight: 600; color: #52565e; }
+.module-list [aria-pressed=true] { border-color: #111216; background: #111216; color: #fff; }
+
+/* Janelas estreitas: uma coluna, na ordem do grid, com a altura natural de cada módulo. */
+@media (max-width: 849px) {
+  .board { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; height: auto !important; margin: 0; }
+  .module { position: static; width: auto !important; height: auto !important; padding: 0; }
+  .module > .card.card { height: auto; }
+  .module > .quick { height: 62px; }
+  .module > .card.summary { min-height: 222px; gap: 20px; }
+  .module > .pl-task-card { grid-template-rows: none; }
+  .module > .pl-task-card .pl-preview-rows { height: auto; max-height: 240px; }
+  .module-tools, .module-size { display: none; }
+}
+@container (max-width: 420px) { .module > .pl-task-card .pl-preview-rows { height: auto; } }

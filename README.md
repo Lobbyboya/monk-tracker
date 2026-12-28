@@ -80,3 +80,22 @@ pnpm --dir tools/openui run build
 pnpm --dir tools/openui run check
 bin/test
 ```
+
+## Web version
+
+The next version runs in the browser, in TypeScript with Supabase, and is being built in `web/` and `supabase/`. The Rust app is still the version in use.
+
+- `web/src/core/legacy.ts` converts `dados.json` into database rows and back, and lists everything it had to adjust or skip.
+- `supabase/migrations/` holds the tables, the per-user permissions and the transactional functions.
+
+```sh
+pnpm install
+pnpm typecheck
+pnpm test
+```
+
+The tests start a temporary Postgres and PostgREST in Docker.
+
+### New tab extension
+
+With `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` in `web/.env.local`, run `bin/install-extension`. In `chrome://extensions`, turn on **Developer mode**, click **Load unpacked** and choose the folder the command prints. To update, run the command again and click reload on the extension's card.
