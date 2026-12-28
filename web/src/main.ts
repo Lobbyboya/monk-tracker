@@ -223,7 +223,7 @@ const actions: { [name: string]: () => void } = {
   task: Planner.addTask, event: Planner.addEvent, expense: () => Finance.add(), journal: () => entryForm('journal'), wellness: () => wellnessForm(today()),
   rename: () => void modal('Editar perfil', [h('label', null, 'Nome', h('input', { type: 'text', name: 'name', required: true, maxlength: 24, value: app.db.name }))],
     data => { app.db.name = data.name; app.save(); }),
-  'import-ticktick': Import.ticktick, 'import-bank': Import.bank, 'import-goodreads': Import.goodreads, 'import-trakt': Import.trakt,
+  'import-ticktick': Import.ticktick, 'import-bank': Import.bank, 'import-goodreads': Import.goodreads, 'import-trakt': Import.trakt, 'import-backup': Import.backup,
   shortcuts, export: download, 'open-demo': enterDemo, 'leave-demo': leaveDemo, 'reset-demo': resetDemo, logout: () => void logout()
 };
 document.addEventListener('click', event => {

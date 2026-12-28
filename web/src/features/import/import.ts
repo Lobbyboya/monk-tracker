@@ -4,6 +4,7 @@ import { h, modal } from '../../ui/dom';
 import { Finance } from '../finance/finance';
 import { Focus } from '../focus/focus';
 import { Planner } from '../planner/planner';
+import { applyBackup, DAY_LABELS, KINDS, readBackup, type Kind } from './backup';
 import { stableId } from './csv';
 import { mergeTitle, readGoodreads } from './goodreads';
 import { guessCategory, readOfx } from './ofx';
@@ -210,4 +211,37 @@ function trakt() {
   });
 }
 
-export const Import = { ticktick, bank, goodreads, trakt };
+/* ---------- backup do app antigo ---------- */
+
+function backup() {
+  choose('Importar backup', '.json,application/json', [steps(
+    h('span', null, 'No app antigo (para computador), o arquivo fica em ', h('code', null, '~/.local/share/ritmo/dados.json'), '. Na janela de escolha, digite esse caminho ou mostre os arquivos ocultos com Ctrl+H.'),
+    'Também serve o arquivo baixado em “Cópia dos seus dados”.')], text => {
+    const preview = readBackup(text, db);
+    const kinds = KINDS.filter(([kind]) => preview.fresh[kind].length > 0);
+    const extraDays = Object.values(preview.days).reduce((a, b) => a + b, 0);
+    if (!kinds.length && !preview.logs && !extraDays) return message('Backup', 'Tudo o que está neste arquivo já está na sua conta.');
+    const boxes = kinds.map(([kind, one, many]) => {
+      const items = preview.fresh[kind], box = h('input', { type: 'checkbox', checked: true });
+      const sample = items.slice(0, 3).map(i => i.title ?? i.name ?? '').filter(Boolean).join(' · ');
+      return { kind, box, row: h('label', { class: 'import-check' }, box, h('span', null, plural(items.length, one, many)), h('small', null, sample + (items.length > 3 ? '…' : ''))) };
+    });
+    const logs = h('input', { type: 'checkbox', checked: true }), days = h('input', { type: 'checkbox', checked: true });
+    const dayText = Object.entries(preview.days).filter(([, n]) => n).map(([key, n]) => `${n} de ${DAY_LABELS[key]}`).join(', ');
+    modal(`Backup de ${preview.name || 'perfil sem nome'}`, [
+      summary('O que ainda não está na sua conta', preview.issues > 0 && `${plural(preview.issues, 'campo inválido foi ignorado', 'campos inválidos foram ignorados')}`),
+      h('div', { class: 'import-list', role: 'group', 'aria-label': 'O que importar' }, boxes.map(b => b.row),
+        preview.logs ? h('label', { class: 'import-check' }, logs, h('span', null, 'Dias marcados em hábitos que você já tem'), h('small', null, String(preview.logs))) : null,
+        extraDays ? h('label', { class: 'import-check' }, days, h('span', null, 'Outros registros por dia'), h('small', null, dayText)) : null),
+      hint('Só acrescenta: nada que já está na conta é alterado ou apagado. Você pode desfazer depois.')
+    ], () => {
+      const chosen = new Set<Kind>(boxes.filter(b => b.box.checked).map(b => b.kind));
+      const added = applyBackup(db, preview, chosen, { logs: !!preview.logs && logs.checked, days: !!extraDays && days.checked });
+      if (!added) return;
+      notice('Importando…');
+      void save().then(() => { if (store.online) notice(`Backup: ${plural(added, 'item importado', 'itens importados')}`); });
+    }, 'Importar').classList.add('connect-dialog');
+  });
+}
+
+export const Import = { ticktick, bank, goodreads, trakt, backup };
