@@ -2,6 +2,7 @@
 /* Escaneia logs locais de agentes de IA (Claude Code, Codex, OpenCode, Gemini)
    e gera o resumo diário de tokens para o Monk Tracker. */
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 import { createServer } from 'node:http';
 import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
@@ -266,8 +267,15 @@ function serve(port) {
   };
   fresh();
 
+  const extension = extensionOrigin();
   const server = createServer((req, res) => {
-    res.setHeader('Access-Control-Allow-Origin', '*');
+    // Só a extensão e o Vite local leem os gastos; outros sites abertos no navegador recebem 403.
+    const origin = req.headers.origin;
+    if (origin && !allowedOrigin(origin, extension)) { res.writeHead(403); res.end(); return; }
+    if (origin) {
+      res.setHeader('Access-Control-Allow-Origin', origin);
+      res.setHeader('Vary', 'Origin');
+    }
     res.setHeader('Access-Control-Allow-Methods', 'GET, OPTIONS');
     res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
     if (req.method === 'OPTIONS') { res.writeHead(204); res.end(); return; }
@@ -289,6 +297,21 @@ function serve(port) {
   server.listen(port, '127.0.0.1', () => {
     console.log(`Monk Tracker · Sincronização local de tokens ativa em http://127.0.0.1:${port}/tokens.json`);
   });
+}
+
+/** Origem fixa da extensão: o ID do Chrome sai do SHA-256 da chave pública do manifest, com 0-f trocados por a-p. */
+export function extensionOrigin(manifestPath = join(ROOT, 'extension', 'manifest.json')) {
+  try {
+    const { key } = JSON.parse(readFileSync(manifestPath, 'utf8'));
+    const hash = createHash('sha256').update(Buffer.from(key, 'base64')).digest('hex').slice(0, 32);
+    return 'chrome-extension://' + [...hash].map(c => String.fromCharCode(97 + parseInt(c, 16))).join('');
+  } catch {
+    return null;
+  }
+}
+
+export function allowedOrigin(origin, extension) {
+  return origin === extension || /^http:\/\/(localhost|127\.0\.0\.1):\d{1,5}$/.test(origin);
 }
 
 const isMain = process.argv[1] && statSync(process.argv[1]).ino === statSync(fileURLToPath(import.meta.url)).ino;
