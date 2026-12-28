@@ -206,13 +206,45 @@ function scanGemini(acc, rootDir = join(HOME, '.gemini', 'tmp')) {
   return files.length;
 }
 
+/** Antigravity (agy, CLI e IDE): ~/.gemini/antigravity{-cli,}/brain/<sessão>/.system_generated/logs/transcript_full.jsonl.
+    Cada resposta do modelo é uma linha PLANNER_RESPONSE com input_tokens (sem o cache), cache_read_tokens e output_tokens.
+    Contado como Gemini, a mesma família de modelos; repetições da mesma resposta (response_id) entram uma vez. */
+function scanAntigravity(acc, dirs = [join(HOME, '.gemini', 'antigravity-cli', 'brain'), join(HOME, '.gemini', 'antigravity', 'brain')]) {
+  const files = dirs.flatMap(dir => walkFiles(dir, 'transcript_full.jsonl')).filter(f => !f.includes(`${join('', 'chunks', '')}`));
+  const seen = new Set();
+  for (const file of files) {
+    let text;
+    try { text = readFileSync(file, 'utf8'); } catch { continue; }
+    for (const line of text.split('\n')) {
+      if (!line.includes('"PLANNER_RESPONSE"')) continue;
+      let obj;
+      try { obj = JSON.parse(line); } catch { continue; }
+      if (obj.source !== 'MODEL' || obj.type !== 'PLANNER_RESPONSE') continue;
+      const id = obj.response_id ? String(obj.response_id) : `${file}:${obj.step_index}`;
+      if (seen.has(id)) continue;
+      seen.add(id);
+      const input = Number(obj.input_tokens) || 0;
+      const output = Number(obj.output_tokens) || 0;
+      const cacheRead = Number(obj.cache_read_tokens) || 0;
+      const total = input + output + cacheRead;
+      const day = localDay(obj.created_at);
+      if (!day || total <= 0) continue;
+      const model = String(obj.model || 'gemini');
+      const cost = estimateCost({ input, output, cacheWrite: 0, cacheRead }, model, 'gemini');
+      addEntry(acc, { day, source: 'gemini', model, input, output, cacheWrite: 0, cacheRead, total, cost });
+    }
+  }
+  return files.length;
+}
+
 export function scanAll(options = {}) {
   const acc = { days: {}, models: {} };
   const scanned = {
     claude: scanClaude(acc, options.claudeDir),
     codex: scanCodex(acc, options.codexDirs),
     opencode: scanOpenCode(acc, options.opencodeDir),
-    gemini: scanGemini(acc, options.geminiDir)
+    gemini: scanGemini(acc, options.geminiDir),
+    antigravity: scanAntigravity(acc, options.antigravityDirs)
   };
 
   // Arredonda custos para 4 casas e ordena dias.
@@ -248,7 +280,7 @@ function writeOutputs(snapshot, quiet = false) {
     const totalCost = Object.values(snapshot.days).reduce((s, d) => s + d.cost, 0);
     console.log(`Monk Tracker · Tokens sincronizados`);
     console.log(`  Dias: ${dayKeys.length} · Tokens: ${totalTokens.toLocaleString('pt-BR')} · Custo estimado: US$ ${totalCost.toFixed(2)}`);
-    console.log(`  Arquivos lidos: claude=${snapshot.scanned.claude}, codex=${snapshot.scanned.codex}, opencode=${snapshot.scanned.opencode}, gemini=${snapshot.scanned.gemini}`);
+    console.log(`  Arquivos lidos: claude=${snapshot.scanned.claude}, codex=${snapshot.scanned.codex}, opencode=${snapshot.scanned.opencode}, gemini=${snapshot.scanned.gemini}, antigravity=${snapshot.scanned.antigravity}`);
     console.log(`  Salvo em: ${USER_OUT}`);
   }
 }

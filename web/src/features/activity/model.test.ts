@@ -109,13 +109,35 @@ describe('activity heatmap model', () => {
       ].join('\n'));
 
       const { scanAll } = await import('../../../../tools/sync-tokens.mjs');
-      const result = scanAll({ claudeDir, codexDirs: [codexDir], opencodeDir: join(dir, 'none1'), geminiDir: join(dir, 'none2') }) as {
+      const result = scanAll({ claudeDir, codexDirs: [codexDir], opencodeDir: join(dir, 'none1'), geminiDir: join(dir, 'none2'), antigravityDirs: [join(dir, 'none3')] }) as {
         days: Record<string, { total: number; sources: Record<string, number> }>;
       };
       const day = result.days['2026-12-25']!;
       expect(day.sources.claude).toBe(1850); // 100 + 250 + 500 + 1000 (não duplicou m1, ignorou synthetic)
       expect(day.sources.codex).toBe(2800); // 1100 + 1700 (ignorou duplicata)
       expect(day.total).toBe(4650);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('conta o Antigravity (agy) como Gemini, uma vez por resposta, sem os pedaços', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'monk-agy-'));
+    try {
+      const logs = join(dir, 'brain', 'sessao', '.system_generated', 'logs');
+      mkdirSync(join(logs, 'chunks', 'transcript_full'), { recursive: true });
+      const lines = [
+        JSON.stringify({ step_index: 0, source: 'USER_EXPLICIT', type: 'USER_INPUT', created_at: '2026-12-25T15:00:00Z', content: 'oi' }),
+        JSON.stringify({ step_index: 1, source: 'MODEL', type: 'PLANNER_RESPONSE', created_at: '2026-12-25T15:00:01Z', model: 'gemini-4-neon-high', input_tokens: 1000, cache_read_tokens: 0, output_tokens: 50, response_id: 'a' }),
+        JSON.stringify({ step_index: 3, source: 'MODEL', type: 'PLANNER_RESPONSE', created_at: '2026-12-25T15:00:05Z', model: 'gemini-4-neon-high', input_tokens: 200, cache_read_tokens: 900, output_tokens: 30, response_id: 'b' }),
+        JSON.stringify({ step_index: 3, source: 'MODEL', type: 'PLANNER_RESPONSE', created_at: '2026-12-25T15:00:05Z', model: 'gemini-4-neon-high', input_tokens: 200, cache_read_tokens: 900, output_tokens: 30, response_id: 'b' })
+      ].join('\n');
+      writeFileSync(join(logs, 'transcript_full.jsonl'), lines);
+      writeFileSync(join(logs, 'chunks', 'transcript_full', '00000000.jsonl'), lines);
+      const { scanAll } = await import('../../../../tools/sync-tokens.mjs');
+      const result = scanAll({ claudeDir: join(dir, 'n1'), codexDirs: [join(dir, 'n2')], opencodeDir: join(dir, 'n3'), geminiDir: join(dir, 'n4'),
+        antigravityDirs: [join(dir, 'brain')] }) as { days: Record<string, { total: number; sources: Record<string, number> }> };
+      expect(result.days['2026-12-25']!.sources.gemini).toBe(2180); // 1050 + 1130; a resposta repetida e os pedaços não contam
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
