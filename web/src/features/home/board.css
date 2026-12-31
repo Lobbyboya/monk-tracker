@@ -44,6 +44,7 @@
 .module-list { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
 .module-list button { padding: 7px 13px; border: 1px solid #e1e3e7; border-radius: 20px; font-size: 12px; font-weight: 600; color: #52565e; }
 .module-list [aria-pressed=true] { border-color: #111216; background: #111216; color: #fff; }
+.board-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 
 /* Janelas estreitas: uma coluna, na ordem do grid, com a altura natural de cada módulo. */
 @media (max-width: 849px) {

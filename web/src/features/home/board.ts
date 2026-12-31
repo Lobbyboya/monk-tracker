@@ -3,7 +3,7 @@ import './board.css';
 import { db, notice, render, save, store } from '../../core/app';
 import { h } from '../../ui/dom';
 import { icon } from '../../ui/icons';
-import { add, COLUMNS, fit, order, place, read, rows, write, type Layout, type Rect } from './grid';
+import { add, COLUMNS, fit, order, place, read, rows, tile, write, type Layout, type Rect } from './grid';
 import { LAYOUTS, MODULES } from './modules';
 
 /** Altura de uma linha do grid, em pixels. */
@@ -18,6 +18,14 @@ const current = (): Layout => read(LAYOUTS[view()], db.modules?.[view()]);
 function keep(layout: Layout) {
   db.modules = { ...db.modules, [view()]: write(LAYOUTS[view()], layout) };
   void save();
+}
+function sameLayout(a: Layout, b: Layout) {
+  if (a.size !== b.size) return false;
+  for (const [id, left] of a) {
+    const right = b.get(id);
+    if (!right || left.x !== right.x || left.y !== right.y || left.w !== right.w || left.h !== right.h) return false;
+  }
+  return true;
 }
 function writable() {
   if (store.online) return true;
@@ -173,7 +181,8 @@ export function boardSettings(): string {
       <p>No Início, arraste um módulo para mover e puxe o canto de baixo para mudar o tamanho. Aqui você escolhe quais aparecem em ${view() === 'focus' ? 'Foco' : 'Completo'}.</p>
       <div class="module-list" role="group" aria-label="Módulos visíveis">${Object.entries(MODULES).map(([id, m]) =>
         `<button type="button" data-module-show="${id}" aria-pressed="${layout.has(id)}">${m.title}</button>`).join('')}</div></div>
-    <button type="button" class="secondary" data-module-reset${db.modules?.[view()] ? '' : ' disabled'}>Restaurar posições</button></div>`;
+    <div class="board-actions"><button type="button" class="secondary" data-key="module-tile" data-module-tile>Organizar automaticamente</button>
+      <button type="button" class="secondary" data-module-reset${db.modules?.[view()] ? '' : ' disabled'}>Restaurar posições</button></div></div>`;
 }
 document.addEventListener('click', event => {
   const button = (event.target as Element).closest('button');
@@ -184,6 +193,12 @@ document.addEventListener('click', event => {
     const layout = current();
     if (!layout.delete(id)) return keep(add(layout, id, LAYOUTS[view()][id]!.size));
     keep(layout);
+  }
+  if ('moduleTile' in button.dataset && writable()) {
+    const layout = current(), next = tile(layout, LAYOUTS[view()]);
+    if (sameLayout(layout, next)) return notice('Os módulos já estão organizados.');
+    keep(next);
+    notice('Módulos organizados automaticamente. Ctrl + Z desfaz.');
   }
   if ('moduleReset' in button.dataset && writable()) {
     const { [view()]: _, ...rest } = db.modules ?? {};

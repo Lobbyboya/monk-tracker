@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { add, COLUMNS, fit, order, overlaps, place, read, rows, write, type Layout, type Rect, type Specs } from './grid';
+import { add, COLUMNS, fit, order, overlaps, place, read, rows, tile, write, type Layout, type Rect, type Specs } from './grid';
 import { LAYOUTS } from './modules';
 
 const r = (x: number, y: number, w: number, h: number): Rect => ({ x, y, w, h });
@@ -73,6 +73,18 @@ test('as posições iniciais são válidas', () => {
   }
 });
 
+test('tiling respeita o tamanho mínimo dos módulos conhecidos', () => {
+  for (const specs of Object.values(LAYOUTS)) {
+    const layout = read(specs, null);
+    const next = tile(layout, specs);
+    valid(next);
+    for (const [id, rect] of next) {
+      expect(rect.w).toBeGreaterThanOrEqual(specs[id]!.min[0]);
+      expect(rect.h).toBeGreaterThanOrEqual(specs[id]!.min[1]);
+    }
+  }
+});
+
 test('perfil com valores estranhos, ocultos e módulos novos', () => {
   const specs: Specs = { a: { min: [4, 4], at: r(0, 0, 8, 8), size: [8, 8] }, b: { min: [4, 4], at: r(8, 0, 8, 8), size: [8, 8] }, novo: { min: [4, 4], at: r(0, 8, 8, 8), size: [8, 8] } };
   const layout = read(specs, { a: [2, 0, 8, 8], b: null, antigo: [0, 0, 1, 1] });
@@ -87,4 +99,31 @@ test('mostrar de novo usa o primeiro espaço livre', () => {
   expect(add(base(), 'd', [24, 4]).get('d')).toEqual(r(0, 16, 24, 4));
   expect(order(base())).toEqual(['a', 'b', 'c']);
   expect(rows(base())).toBe(16);
+});
+
+test('tiling recompõe os módulos em ordem de leitura sem sobreposição', () => {
+  const messy: Layout = new Map([
+    ['a', r(10, 20, 8, 10)],
+    ['b', r(0, 0, 12, 8)],
+    ['c', r(18, 3, 6, 14)]
+  ]);
+  const next = tile(messy);
+  expect(Object.fromEntries(next)).toEqual({
+    b: r(0, 0, 12, 8),
+    c: r(12, 0, 12, 14),
+    a: r(0, 8, 12, 10)
+  });
+  valid(next);
+});
+
+test('tiling é determinístico e mantém tamanho dentro do grid', () => {
+  const messy: Layout = new Map([
+    ['a', r(20, 40, 12, 70)],
+    ['b', r(0, 20, 4, 2)],
+    ['c', r(5, 0, 24, 4)]
+  ]);
+  const first = tile(messy), second = tile(messy);
+  expect(second).toEqual(first);
+  valid(first);
+  for (const rect of first.values()) expect(rect.x + rect.w).toBeLessThanOrEqual(COLUMNS);
 });

@@ -66,6 +66,37 @@ export function add(layout: Layout, id: string, [w, h]: Spec['size']): Layout {
   }
 }
 
+/**
+ * Reorganiza os módulos visíveis em um tiling determinístico, sem sobreposição.
+ * Mantém as alturas e tamanhos como preferência; expande módulos para fechar vãos horizontais.
+ */
+export function tile(layout: Layout, specs?: Specs): Layout {
+  const next: Layout = new Map();
+  for (const id of order(layout)) {
+    const original = layout.get(id)!;
+    const min = specs?.[id]?.min ?? [1, 1];
+    const normalized = fit(original, min);
+    const rect = { ...normalized, x: 0, y: 0 };
+    let placed: Rect | null = null;
+    for (let y = 0; y <= MAX_Y && !placed; y++) {
+      for (let x = 0; x + rect.w <= COLUMNS; x++) {
+        const candidate = { ...rect, x, y };
+        if (free(candidate, next.values())) { placed = candidate; break; }
+      }
+    }
+    if (!placed) throw new Error(`Não foi possível organizar o módulo ${id}`);
+    next.set(id, placed);
+  }
+  const packed = [...next].map(([id, rect]) => [id, { ...rect }] as [string, Rect]);
+  for (const [id, rect] of packed) {
+    const limit = packed
+      .filter(([other, candidate]) => other !== id && candidate.x >= rect.x + rect.w && candidate.y < rect.y + rect.h && rect.y < candidate.y + candidate.h)
+      .reduce((edge, [, candidate]) => Math.min(edge, candidate.x), COLUMNS);
+    rect.w = Math.max(rect.w, limit - rect.x);
+  }
+  return new Map(packed);
+}
+
 /** Lê o que está no perfil. Valores estranhos, sobrepostos ou de módulos que não existem mais são corrigidos. */
 export function read(specs: Specs, saved: unknown): Layout {
   const source = saved && typeof saved === 'object' && !Array.isArray(saved) ? saved as { [id: string]: unknown } : null;
